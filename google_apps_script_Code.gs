@@ -93,6 +93,25 @@ function sanitizeFileName(rawName) {
     .slice(0, 120);
 }
 
+// Chống chèn công thức độc hại vào Google Sheet (Formula Injection)
+function safeSheetCell(val) {
+  const s = String(val || "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
+  if (/^[=+\-@\t\r]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
+// Kiểm tra định dạng SĐT Việt Nam hoặc Email (cho phép để trống)
+function isValidContact(contact) {
+  const s = String(contact || "").trim();
+  if (!s) return true;
+  const digits = s.replace(/[\s.\-()]/g, "");
+  const isPhone = /^(?:\+?84|0)(?:[35789]\d{8}|2\d{8,9})$/.test(digits);
+  const isEmail = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(s);
+  return isPhone || isEmail;
+}
+
 // Kiểm tra Magic Bytes chống giả mạo đuôi file
 function verifyMagicBytes(ext, bytes) {
   if (!bytes || bytes.length < 4) return false;
@@ -222,7 +241,10 @@ function doPost(e) {
     const message = String(data.message || "").trim().slice(0, 1500);
 
     if (!name || !org || !message) {
-      return jsonOut({ ok: false, error: "Thiếu thông tin bắt buộc." });
+      return jsonOut({ ok: false, error: "Vui lòng nhập Họ tên, Tên Quỹ và Nội dung." });
+    }
+    if (!isValidContact(contact)) {
+      return jsonOut({ ok: false, error: "Số điện thoại hoặc Email chưa đúng định dạng." });
     }
 
     let driveUrl = "";
@@ -232,7 +254,16 @@ function doPost(e) {
 
     const sheet = getOrCreateSheet();
     const nowStr = Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "dd/MM/yyyy HH:mm");
-    sheet.appendRow([nowStr, name, org, contact, type, message, driveUrl, "Hiển thị"]);
+    sheet.appendRow([
+      nowStr,
+      safeSheetCell(name),
+      safeSheetCell(org),
+      safeSheetCell(contact),
+      safeSheetCell(type),
+      safeSheetCell(message),
+      driveUrl,
+      "Hiển thị",
+    ]);
 
     return jsonOut({ ok: true, hasFile: Boolean(driveUrl) });
   } catch (err) {

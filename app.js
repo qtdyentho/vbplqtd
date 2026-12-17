@@ -1367,6 +1367,15 @@
       }
     }
 
+    function isValidContactClient(contact) {
+      const s = String(contact || "").trim();
+      if (!s) return true;
+      const digits = s.replace(/[\s.\-()]/g, "");
+      const isPhone = /^(?:\+?84|0)(?:[35789]\d{8}|2\d{8,9})$/.test(digits);
+      const isEmail = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(s);
+      return isPhone || isEmail;
+    }
+
     const contribForm = $("contribForm");
     if (contribForm) {
       const cfFileEl = $("cfFile");
@@ -1394,7 +1403,13 @@
         const file = cfFileEl && cfFileEl.files ? cfFileEl.files[0] : null;
         const statusEl = $("cfStatus");
         const submitBtn = $("cfSubmitBtn");
-        if (!name || !org || !contact || !msg) return;
+        if (!name || !org || !msg) return;
+
+        if (!isValidContactClient(contact)) {
+          statusEl.className = "contrib-status error";
+          statusEl.textContent = "SĐT hoặc Email chưa đúng định dạng (hoặc để trống).";
+          return;
+        }
 
         const fileErr = validateClientFile(file);
         if (fileErr) {
