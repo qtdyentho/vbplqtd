@@ -1872,6 +1872,94 @@ mark.hl.current {
   color: #ffffff !important;
 }
 
+/* Community Contributions Feed */
+.community-feed {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px 22px;
+  box-shadow: var(--shadow-card);
+}
+.cf-feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.doc-content .cf-feed-title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--navy-heading);
+  margin: 0;
+}
+.cf-feed-note {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.cf-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.cf-item {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+.cf-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.cf-item-who {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy-heading);
+}
+.cf-item-org {
+  color: var(--primary);
+  font-weight: 700;
+}
+.cf-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.2px;
+  color: var(--text-muted);
+}
+.cf-item-badge {
+  background: var(--bg-active);
+  color: var(--primary);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.doc-content .cf-item-msg {
+  margin: 0;
+  font-size: 13.2px;
+  line-height: 1.55;
+  color: var(--text-body);
+  text-align: left;
+  white-space: pre-line;
+}
+.cf-empty {
+  font-size: 12.8px;
+  color: var(--text-muted);
+  padding: 6px 2px;
+}
+
 /* Subtle Compact Legal & Source Footnote at bottom of Home */
 .source-footnote {
   margin-top: 6px;

@@ -5,6 +5,8 @@
   const STORAGE_KEY_BM = "qtdyt_ebook_bookmarks_v2";
   const STORAGE_KEY_RECENT = "qtdyt_ebook_recent_v2";
   const STORAGE_KEY_PREFS = "qtdyt_ebook_prefs_v2";
+  // Dán URL Web App của Google Apps Script (tài khoản qtdyentho) vào đây sau khi Deploy:
+  const CONTRIB_SCRIPT_URL = "";
 
   const docCache = new Map();
   let currentDocId = null;
@@ -631,6 +633,8 @@
         if (window.openMsgModal) window.openMsgModal();
       });
     });
+
+    loadCommunityFeed();
 
     // Subtle smooth count-up animation for KPI numbers
     elDocContent.querySelectorAll("[data-countup]").forEach((el) => {
@@ -1298,17 +1302,48 @@
     const msgBackdrop = $("msgModalBackdrop");
     if (msgBackdrop) msgBackdrop.addEventListener("click", closeMsgModal);
 
+    async function loadCommunityFeed() {
+      const listEl = $("communityFeedList");
+      if (!listEl) return;
+      if (!CONTRIB_SCRIPT_URL) {
+        listEl.innerHTML = `<div class="cf-empty">Chưa gắn URL Google Apps Script (tài khoản Drive <strong>qtdyentho</strong>). Sau khi triển khai Web App và gắn link, các đóng góp đã che SĐT &amp; che tên sẽ tự động hiển thị tại đây.</div>`;
+        return;
+      }
+      try {
+        const res = await fetch(CONTRIB_SCRIPT_URL + "?t=" + Date.now());
+        const data = await res.json();
+        if (!data || !data.ok || !Array.isArray(data.items) || !data.items.length) {
+          listEl.innerHTML = `<div class="cf-empty">Chưa có đóng góp nào được hiển thị. Hãy là người đầu tiên chia sẻ tài liệu!</div>`;
+          return;
+        }
+        listEl.innerHTML = data.items.map((it) => `
+          <div class="cf-item">
+            <div class="cf-item-top">
+              <div class="cf-item-who">${escapeHtml(it.name)} &bull; <span class="cf-item-org">${escapeHtml(it.org)}</span></div>
+              <div class="cf-item-meta">
+                <span class="cf-item-badge">${escapeHtml(it.type)}</span>
+                <span class="tabular-nums">${escapeHtml(it.time)}</span>
+              </div>
+            </div>
+            <p class="cf-item-msg">${escapeHtml(it.message)}</p>
+          </div>`).join("");
+      } catch {
+        listEl.innerHTML = `<div class="cf-empty">Không tải được danh sách đóng góp lúc này.</div>`;
+      }
+    }
+
     const contribForm = $("contribForm");
     if (contribForm) {
       contribForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const name = ($("cfName").value || "").trim();
+        const org = ($("cfOrg") ? $("cfOrg").value : "").trim();
         const contact = ($("cfContact").value || "").trim();
         const type = ($("cfType").value || "").trim();
         const msg = ($("cfMessage").value || "").trim();
         const statusEl = $("cfStatus");
         const submitBtn = $("cfSubmitBtn");
-        if (!name || !contact || !msg) return;
+        if (!name || !org || !contact || !msg) return;
 
         submitBtn.disabled = true;
         submitBtn.textContent = "Đang gửi...";
@@ -1316,12 +1351,39 @@
         statusEl.textContent = "";
 
         const fallbackMailto = () => {
-          const subject = encodeURIComponent(`[Đóng góp QTDND] ${type} - ${name}`);
-          const body = encodeURIComponent(`Người gửi / Đơn vị: ${name}\nLiên hệ: ${contact}\nLoại tài liệu: ${type}\n\nNội dung:\n${msg}`);
+          const subject = encodeURIComponent(`[Đóng góp QTDND] ${type} - ${org}`);
+          const body = encodeURIComponent(`Họ tên: ${name}\nĐơn vị: ${org}\nLiên hệ: ${contact}\nLoại tài liệu: ${type}\n\nNội dung:\n${msg}`);
           window.location.href = `mailto:ducanht@gmail.com?subject=${subject}&body=${body}`;
           statusEl.className = "contrib-status error";
           statusEl.textContent = "Đang mở Email để hoàn tất (hoặc nhắn Zalo 0965.122.111).";
         };
+
+        if (CONTRIB_SCRIPT_URL) {
+          try {
+            const res = await fetch(CONTRIB_SCRIPT_URL, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ name, org, contact, type, message: msg }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+              statusEl.textContent = "Đã lưu & hiển thị thành công (SĐT đã được bảo mật)!";
+              contribForm.reset();
+              loadCommunityFeed();
+              setTimeout(closeMsgModal, 1400);
+            } else {
+              statusEl.className = "contrib-status error";
+              statusEl.textContent = (data && data.error) || "Gửi không thành công, vui lòng thử lại.";
+            }
+          } catch {
+            statusEl.className = "contrib-status error";
+            statusEl.textContent = "Lỗi kết nối máy chủ Google Sheets, vui lòng thử lại.";
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Gửi ngay";
+          }
+          return;
+        }
 
         if (location.protocol === "file:") {
           fallbackMailto();
@@ -1335,9 +1397,10 @@
             method: "POST",
             headers: { "Content-Type": "application/json", Accept: "application/json" },
             body: JSON.stringify({
-              _subject: `[Cổng VBPL QTDND] ${type} từ ${name}`,
+              _subject: `[Cổng VBPL QTDND] ${type} từ ${org}`,
               _template: "table",
-              "Họ tên / Đơn vị": name,
+              "Họ tên": name,
+              "Tên Quỹ / Đơn vị": org,
               "Liên hệ (SĐT/Zalo/Email)": contact,
               "Loại tài liệu": type,
               "Nội dung / Link tài liệu": msg,

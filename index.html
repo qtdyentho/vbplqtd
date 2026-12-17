@@ -201,15 +201,18 @@
       <p class="msg-modal-desc">Gửi bổ sung <strong>VBQPPL</strong>, <strong>hướng dẫn nghiệp vụ, thông báo, khuyến cáo</strong> của <strong>NHNN</strong>, <strong>Hiệp hội QTDND</strong> hoặc góp ý sửa lỗi tra cứu.</p>
       <form id="contribForm" class="contrib-form">
         <div class="contrib-row">
-          <input id="cfName" type="text" placeholder="Họ tên / Đơn vị (VD: QTDND Yên Thọ)" required />
-          <input id="cfContact" type="text" placeholder="SĐT / Zalo hoặc Email liên hệ" required />
+          <input id="cfName" type="text" placeholder="Họ và tên (sẽ che bớt khi hiển thị)" required />
+          <input id="cfOrg" type="text" placeholder="Tên Quỹ / Đơn vị (VD: QTDND Yên Thọ)" required />
         </div>
-        <select id="cfType">
-          <option value="Văn bản quy phạm pháp luật">Loại tài liệu: Văn bản quy phạm pháp luật</option>
-          <option value="Hướng dẫn / Thông báo NHNN">Loại tài liệu: Hướng dẫn / Thông báo NHNN</option>
-          <option value="Khuyến cáo / Tài liệu Hiệp hội">Loại tài liệu: Khuyến cáo / Tài liệu Hiệp hội QTDND</option>
-          <option value="Góp ý / Sửa lỗi tra cứu">Loại tài liệu: Góp ý / Sửa lỗi tra cứu</option>
-        </select>
+        <div class="contrib-row">
+          <input id="cfContact" type="text" placeholder="SĐT / Zalo hoặc Email (ẩn, chỉ Ban biên tập xem)" required />
+          <select id="cfType">
+            <option value="Văn bản quy phạm pháp luật">Loại: Văn bản quy phạm pháp luật</option>
+            <option value="Hướng dẫn / Thông báo NHNN">Loại: Hướng dẫn / Thông báo NHNN</option>
+            <option value="Khuyến cáo / Tài liệu Hiệp hội">Loại: Khuyến cáo / Tài liệu Hiệp hội QTDND</option>
+            <option value="Góp ý / Sửa lỗi tra cứu">Loại: Góp ý / Sửa lỗi tra cứu</option>
+          </select>
+        </div>
         <textarea id="cfMessage" rows="3" placeholder="Nhập số hiệu văn bản, nội dung góp ý hoặc dán link chia sẻ tài liệu (Google Drive / OneDrive)..." required></textarea>
         <div class="contrib-form-footer">
           <div class="contrib-quick-links">
