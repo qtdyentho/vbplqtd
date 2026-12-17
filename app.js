@@ -6,7 +6,7 @@
   const STORAGE_KEY_RECENT = "qtdyt_ebook_recent_v2";
   const STORAGE_KEY_PREFS = "qtdyt_ebook_prefs_v2";
   // Dán URL Web App của Google Apps Script (tài khoản qtdyentho) vào đây sau khi Deploy:
-  const CONTRIB_SCRIPT_URL = "";
+  const CONTRIB_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyrw_ROdyKuYT3CGj2l1Hb4WpZ5_BzQxBt9kgS0B_fcp2tcbIi9LhxtQC2JT1BwUdciaw/exec";
 
   const docCache = new Map();
   let currentDocId = null;
