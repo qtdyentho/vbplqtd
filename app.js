@@ -626,6 +626,68 @@
       });
     });
 
+    // Inline Contribution Message Form (AJAX via FormSubmit + mailto fallback)
+    const contribForm = $("contribForm");
+    if (contribForm) {
+      contribForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = ($("cfName").value || "").trim();
+        const contact = ($("cfContact").value || "").trim();
+        const type = ($("cfType").value || "").trim();
+        const msg = ($("cfMessage").value || "").trim();
+        const statusEl = $("cfStatus");
+        const submitBtn = $("cfSubmitBtn");
+        if (!name || !contact || !msg) return;
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Đang gửi...";
+        statusEl.className = "contrib-status";
+        statusEl.textContent = "";
+
+        const fallbackMailto = () => {
+          const subject = encodeURIComponent(`[Đóng góp QTDND] ${type} - ${name}`);
+          const body = encodeURIComponent(`Người gửi / Đơn vị: ${name}\nLiên hệ: ${contact}\nLoại tài liệu: ${type}\n\nNội dung:\n${msg}`);
+          window.location.href = `mailto:ducanht@gmail.com?subject=${subject}&body=${body}`;
+          statusEl.className = "contrib-status error";
+          statusEl.textContent = "Đang mở ứng dụng Email để hoàn tất gửi (hoặc nhắn trực tiếp Zalo 0965.122.111).";
+        };
+
+        if (location.protocol === "file:") {
+          fallbackMailto();
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Gửi đóng góp ngay";
+          return;
+        }
+
+        try {
+          const res = await fetch("https://formsubmit.co/ajax/ducanht@gmail.com", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({
+              _subject: `[Cổng VBPL QTDND] ${type} từ ${name}`,
+              _template: "table",
+              "Họ tên / Đơn vị": name,
+              "Liên hệ (SĐT/Zalo/Email)": contact,
+              "Loại tài liệu": type,
+              "Nội dung / Link tài liệu": msg,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && (data.success === "true" || data.success === true)) {
+            statusEl.textContent = "Đã gửi thành công tới Ban biên tập! Trân trọng cảm ơn sự đóng góp của anh/chị.";
+            contribForm.reset();
+          } else {
+            fallbackMailto();
+          }
+        } catch {
+          fallbackMailto();
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Gửi đóng góp ngay";
+        }
+      });
+    }
+
     // Subtle smooth count-up animation for KPI numbers
     elDocContent.querySelectorAll("[data-countup]").forEach((el) => {
       const target = Number(el.dataset.countup) || 0;
