@@ -213,7 +213,12 @@
             <option value="Góp ý / Sửa lỗi tra cứu">Loại: Góp ý / Sửa lỗi tra cứu</option>
           </select>
         </div>
-        <textarea id="cfMessage" rows="3" placeholder="Nhập số hiệu văn bản, nội dung góp ý hoặc dán link chia sẻ tài liệu (Google Drive / OneDrive)..." required></textarea>
+        <textarea id="cfMessage" rows="3" placeholder="Nhập số hiệu văn bản, nội dung góp ý hoặc mô tả tài liệu đính kèm..." required></textarea>
+        <div class="cf-file-box">
+          <label for="cfFile" class="cf-file-label">Đính kèm tệp (tùy chọn, tối đa 10 MB):</label>
+          <input id="cfFile" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.png,.jpg,.jpeg" />
+          <div class="cf-file-hint">Chỉ nhận: PDF, Word (.doc/.docx), Excel (.xls/.xlsx), TXT, MD, ảnh PNG/JPG. Tự động chặn file thực thi, macro (.docm/.xlsm), file nén &amp; mã độc.</div>
+        </div>
         <div class="contrib-form-footer">
           <div class="contrib-quick-links">
             <a href="https://zalo.me/0965122111" target="_blank" rel="noopener" class="meta-link">Zalo 0965.122.111</a>

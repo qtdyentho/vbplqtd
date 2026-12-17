@@ -1302,6 +1302,40 @@
     const msgBackdrop = $("msgModalBackdrop");
     if (msgBackdrop) msgBackdrop.addEventListener("click", closeMsgModal);
 
+    const ALLOWED_EXTS = new Set(["pdf", "doc", "docx", "xls", "xlsx", "txt", "md", "png", "jpg", "jpeg"]);
+    const DANGEROUS_EXT_RE = /\.(exe|dll|bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|pif|com|hta|html|htm|svg|php|py|sh|jar|apk|docm|xlsm|pptm|zip|rar|7z)(\.|$)/i;
+    const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+    function validateClientFile(file) {
+      if (!file) return null;
+      const name = file.name || "";
+      if (DANGEROUS_EXT_RE.test(name)) {
+        return "Tệp bị chặn vì chứa định dạng không an toàn (file thực thi, macro, HTML/SVG hoặc file nén).";
+      }
+      const dot = name.lastIndexOf(".");
+      const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+      if (!ALLOWED_EXTS.has(ext)) {
+        return "Chỉ cho phép tải lên: PDF, DOC, DOCX, XLS, XLSX, TXT, MD, PNG, JPG.";
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        return "Tệp vượt quá giới hạn tối đa 10 MB.";
+      }
+      return null;
+    }
+
+    function readFileAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || "");
+          const comma = res.indexOf(",");
+          resolve(comma >= 0 ? res.slice(comma + 1) : res);
+        };
+        reader.onerror = () => reject(new Error("Không đọc được tệp đính kèm."));
+        reader.readAsDataURL(file);
+      });
+    }
+
     async function loadCommunityFeed() {
       const listEl = $("communityFeedList");
       if (!listEl) return;
@@ -1321,6 +1355,7 @@
             <div class="cf-item-top">
               <div class="cf-item-who">${escapeHtml(it.name)} &bull; <span class="cf-item-org">${escapeHtml(it.org)}</span></div>
               <div class="cf-item-meta">
+                ${it.hasFile ? `<span class="cf-item-badge">Có đính kèm</span>` : ""}
                 <span class="cf-item-badge">${escapeHtml(it.type)}</span>
                 <span class="tabular-nums">${escapeHtml(it.time)}</span>
               </div>
@@ -1334,6 +1369,21 @@
 
     const contribForm = $("contribForm");
     if (contribForm) {
+      const cfFileEl = $("cfFile");
+      if (cfFileEl) {
+        cfFileEl.addEventListener("change", () => {
+          const statusEl = $("cfStatus");
+          const err = validateClientFile(cfFileEl.files && cfFileEl.files[0]);
+          if (err) {
+            statusEl.className = "contrib-status error";
+            statusEl.textContent = err;
+            cfFileEl.value = "";
+          } else if (statusEl) {
+            statusEl.textContent = "";
+          }
+        });
+      }
+
       contribForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const name = ($("cfName").value || "").trim();
@@ -1341,12 +1391,20 @@
         const contact = ($("cfContact").value || "").trim();
         const type = ($("cfType").value || "").trim();
         const msg = ($("cfMessage").value || "").trim();
+        const file = cfFileEl && cfFileEl.files ? cfFileEl.files[0] : null;
         const statusEl = $("cfStatus");
         const submitBtn = $("cfSubmitBtn");
         if (!name || !org || !contact || !msg) return;
 
+        const fileErr = validateClientFile(file);
+        if (fileErr) {
+          statusEl.className = "contrib-status error";
+          statusEl.textContent = fileErr;
+          return;
+        }
+
         submitBtn.disabled = true;
-        submitBtn.textContent = "Đang gửi...";
+        submitBtn.textContent = file ? "Đang tải tệp..." : "Đang gửi...";
         statusEl.className = "contrib-status";
         statusEl.textContent = "";
 
@@ -1360,14 +1418,19 @@
 
         if (CONTRIB_SCRIPT_URL) {
           try {
+            let filePayload = null;
+            if (file) {
+              const base64 = await readFileAsBase64(file);
+              filePayload = { name: file.name, mime: file.type, base64 };
+            }
             const res = await fetch(CONTRIB_SCRIPT_URL, {
               method: "POST",
               headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify({ name, org, contact, type, message: msg }),
+              body: JSON.stringify({ name, org, contact, type, message: msg, file: filePayload }),
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok && data.ok) {
-              statusEl.textContent = "Đã lưu & hiển thị thành công (SĐT đã được bảo mật)!";
+              statusEl.textContent = "Đã lưu an toàn & hiển thị thành công!";
               contribForm.reset();
               loadCommunityFeed();
               setTimeout(closeMsgModal, 1400);
