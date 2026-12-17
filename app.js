@@ -208,7 +208,7 @@
         const inner = buildTocHtml(node.children || [], filterNorm, depth + 1);
         const groupMatch = filterNorm && stripAccents(node.title).includes(filterNorm);
         if (filterNorm && !inner && !groupMatch) continue;
-        const openClass = filterNorm || depth === 0 ? "open" : "";
+        const openClass = filterNorm ? "open" : "";
         const cnt = countDocsInNode(node);
         html += `
           <div class="toc-group ${openClass}" data-group-title="${escapeHtml(node.title)}">

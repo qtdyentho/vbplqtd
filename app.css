@@ -1671,7 +1671,7 @@ mark.hl.current {
   border: 1px solid var(--border-hover);
   border-left: 4px solid var(--gold-accent);
   border-radius: 16px;
-  padding: 22px 26px;
+  padding: 24px 28px;
   box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
@@ -1679,11 +1679,9 @@ mark.hl.current {
 }
 .contribute-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
+  flex-direction: column;
+  gap: 4px;
 }
-.contribute-content { min-width: 0; flex: 1; }
 .contribute-eyebrow {
   font-family: var(--font-display);
   font-size: 11px;
@@ -1691,51 +1689,44 @@ mark.hl.current {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--gold-accent);
-  margin-bottom: 4px;
 }
 .doc-content .contribute-title {
   font-family: var(--font-display);
-  font-size: 17.5px;
+  font-size: 18px;
   font-weight: 800;
   color: var(--navy-heading);
-  margin: 0 0 6px;
+  margin: 0;
 }
 .doc-content .contribute-desc {
-  margin: 0;
+  margin: 4px 0 0;
   font-size: 13.5px;
   line-height: 1.6;
   color: var(--text-body);
   text-align: left;
 }
-.contribute-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex-shrink: 0;
-}
 .contrib-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
 .contrib-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
 }
 .contrib-form input,
 .contrib-form select,
 .contrib-form textarea {
   width: 100%;
-  padding: 9px 12px;
+  padding: 10px 13px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
   color: var(--text-main);
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: 13.5px;
   outline: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
@@ -1746,13 +1737,28 @@ mark.hl.current {
   box-shadow: var(--shadow-focus);
   background: var(--bg-surface);
 }
-.contrib-form textarea { resize: vertical; min-height: 74px; }
+.contrib-form textarea { resize: vertical; min-height: 80px; }
 .contrib-form-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding-top: 2px;
+}
+.contrib-quick-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.contrib-submit-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
 }
 .contrib-status {
   font-size: 12.5px;
@@ -1897,10 +1903,20 @@ mark.hl.current {
   .author-eyebrow { justify-content: center; }
   .doc-content .author-showcase-quote { text-align: left !important; }
   .author-showcase-links { justify-content: center; }
-  .contribute-card { padding: 20px 18px; }
-  .contribute-head { flex-direction: column; gap: 12px; }
+  .contribute-card { padding: 20px 16px; }
   .contrib-row { grid-template-columns: 1fr; }
+  .contrib-submit-wrap { width: 100%; justify-content: flex-end; }
   .doc-footer-nav { grid-template-columns: 1fr; }
+}
+@media (max-width: 580px) {
+  .topbar { padding: 0 10px; gap: 8px; }
+  .topbar-search { min-width: 0; }
+  .topbar-actions .btn-group:first-child { display: none; }
+  .topbar-actions .tool-btn { padding: 4px 8px; font-size: 11px; }
+  #btnToggleOutline { display: none; }
+  .hero-search-wrap { flex-direction: column; border-radius: 14px; padding: 10px; gap: 8px; }
+  .hero-search-btn { width: 100%; }
+  .kpi-grid { grid-template-columns: 1fr; }
 }
 
 /* ==================== PRINT A4 CHUẨN NGHỊ ĐỊNH 30/2020/NĐ-CP ==================== */
