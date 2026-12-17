@@ -585,6 +585,7 @@
     const heroInput = $("heroSearchInput");
     const heroBtn = $("heroSearchBtn");
     if (heroInput && heroBtn) {
+      heroInput.addEventListener("focus", () => { ensureSearchIndexLoaded().catch(() => {}); });
       const goSearch = () => {
         const q = heroInput.value.trim();
         if (!q) { heroInput.focus(); return; }
@@ -736,7 +737,25 @@
     }
   }
 
-  // ==================== INSTANT LEGAL SEARCH ENGINE V2 ====================
+  // ==================== INSTANT LEGAL SEARCH ENGINE V2 (LAZY-LOADED) ====================
+  let searchIndexPromise = null;
+  function ensureSearchIndexLoaded() {
+    if (window.EBOOK_SEARCH_INDEX) return Promise.resolve(window.EBOOK_SEARCH_INDEX);
+    if (searchIndexPromise) return searchIndexPromise;
+    searchIndexPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "data/search-index.js";
+      s.async = true;
+      s.onload = () => resolve(window.EBOOK_SEARCH_INDEX || []);
+      s.onerror = () => {
+        searchIndexPromise = null;
+        reject(new Error("Không tải được dữ liệu tìm kiếm (data/search-index.js)."));
+      };
+      document.head.appendChild(s);
+    });
+    return searchIndexPromise;
+  }
+
   function ensureSearchNorm() {
     if (searchNormCache) return searchNormCache;
     const rawIndex = window.EBOOK_SEARCH_INDEX || [];
@@ -907,12 +926,24 @@
     qjItems = [];
   }
 
-  function renderQuickJump(rawQuery) {
+  async function renderQuickJump(rawQuery) {
     const q = (rawQuery || "").trim();
     elClearSearch.classList.toggle("hidden", !q);
     if (q.length < 2) {
       closeQuickJump();
       return;
+    }
+
+    if (!window.EBOOK_SEARCH_INDEX) {
+      elQuickJump.innerHTML = `<div class="qj-header"><span>Đang nạp dữ liệu tra cứu toàn văn...</span></div>`;
+      elQuickJump.classList.remove("hidden");
+      try {
+        await ensureSearchIndexLoaded();
+      } catch (err) {
+        elQuickJump.innerHTML = `<div class="qj-header"><span>${escapeHtml(err.message)}</span></div>`;
+        return;
+      }
+      if (elGlobalSearch.value.trim() !== q) return;
     }
 
     const t0 = performance.now();
@@ -924,7 +955,7 @@
     if (!qjItems.length) {
       elQuickJump.innerHTML = `
         <div class="qj-header"><span>Không tìm thấy kết quả cho "${escapeHtml(q)}"</span><span>${ms} ms</span></div>
-        <div style="padding:12px 14px;font-size:12.5px;color:var(--text-muted)">Thử rút gọn từ khóa, gõ không dấu hoặc tìm theo số hiệu (VD: 40/2026, 2161, tieu chuan giam doc).</div>`;
+        <div style="padding:12px 14px;font-size:12.5px;color:var(--text-muted)">Thử rút gọn từ khóa, gõ không dấu hoặc tìm theo số hiệu (VD: 40/2026, 2161, ty le an toan von).</div>`;
       elQuickJump.classList.remove("hidden");
       return;
     }
@@ -960,7 +991,7 @@
   }
 
   // ==================== FULL SEARCH VIEW & FILTERING ====================
-  function openFullSearchView(rawQuery) {
+  async function openFullSearchView(rawQuery) {
     closeQuickJump();
     const q = (rawQuery || "").trim();
     elClearSearch.classList.toggle("hidden", !q);
@@ -970,6 +1001,22 @@
       return;
     }
 
+    elReaderView.classList.add("hidden");
+    elSearchView.classList.remove("hidden");
+    elMainArea.scrollTop = 0;
+
+    if (!window.EBOOK_SEARCH_INDEX) {
+      elSearchSummary.textContent = `Đang tìm "${q}"...`;
+      elSearchHint.textContent = "Đang nạp chỉ mục toàn văn lần đầu (chỉ tải 1 lần trong phiên)...";
+      elSearchResults.innerHTML = `<div class="loading-box">Đang nạp dữ liệu tìm kiếm toàn văn...</div>`;
+      try {
+        await ensureSearchIndexLoaded();
+      } catch (err) {
+        elSearchResults.innerHTML = `<div class="notice-box">${escapeHtml(err.message)}</div>`;
+        return;
+      }
+    }
+
     const t0 = performance.now();
     lastSearchResults = executeSearch(q);
     const ms = Math.max(1, Math.round(performance.now() - t0));
@@ -977,16 +1024,29 @@
     activeFilterType = "all";
     activeFilterGroup = "all";
 
+    const docTotal = ensureSearchNorm().filter((e) => e.id !== "intro").length;
+    elSearchHint.textContent = `Tra cứu toàn văn ${docTotal} văn bản trong ${ms} ms • Bấm trực tiếp vào Điều để nhảy tới đúng vị trí`;
+    renderSearchFiltersAndList();
+  }
+
+  async function openBrowseFilterView(typeFilter, headingText, groupFilter) {
+    closeQuickJump();
     elReaderView.classList.add("hidden");
     elSearchView.classList.remove("hidden");
     elMainArea.scrollTop = 0;
 
-    elSearchHint.textContent = `Tra cứu toàn văn 113 văn bản (2.935 Điều/Chương) trong ${ms} ms • Bấm trực tiếp vào Điều để nhảy tới đúng vị trí`;
-    renderSearchFiltersAndList();
-  }
+    if (!window.EBOOK_SEARCH_INDEX) {
+      elSearchSummary.textContent = headingText || "Danh mục văn bản";
+      elSearchHint.textContent = "Đang nạp dữ liệu văn bản...";
+      elSearchResults.innerHTML = `<div class="loading-box">Đang nạp danh mục văn bản...</div>`;
+      try {
+        await ensureSearchIndexLoaded();
+      } catch (err) {
+        elSearchResults.innerHTML = `<div class="notice-box">${escapeHtml(err.message)}</div>`;
+        return;
+      }
+    }
 
-  function openBrowseFilterView(typeFilter, headingText, groupFilter) {
-    closeQuickJump();
     const index = ensureSearchNorm();
     lastSearchQuery = "";
     lastSearchResults = index
@@ -1005,10 +1065,6 @@
       }));
     activeFilterType = typeFilter || "all";
     activeFilterGroup = groupFilter || "all";
-
-    elReaderView.classList.add("hidden");
-    elSearchView.classList.remove("hidden");
-    elMainArea.scrollTop = 0;
 
     elSearchHint.textContent = headingText || "Danh mục văn bản theo bộ lọc";
     renderSearchFiltersAndList();
@@ -1158,6 +1214,7 @@
       searchTimer = setTimeout(() => renderQuickJump(elGlobalSearch.value), 90);
     });
     elGlobalSearch.addEventListener("focus", () => {
+      ensureSearchIndexLoaded().catch(() => {});
       if (elGlobalSearch.value.trim().length >= 2) renderQuickJump(elGlobalSearch.value);
     });
     elGlobalSearch.addEventListener("keydown", (e) => {
