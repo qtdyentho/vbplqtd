@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cổng Tra cứu Văn bản Pháp luật – Quỹ tín dụng nhân dân Yên Thọ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <!-- Top App Bar (Co-opBank Deep Navy #022753) -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="btnToggleSidebar" class="icon-btn" title="Ẩn/hiện danh mục văn bản" aria-label="Ẩn/hiện danh mục văn bản">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="brand" id="btnHome" role="button" tabindex="0" title="Về Trang chủ & Giới thiệu">
+        <img src="assets/logo-pcf-light.svg" alt="Logo PCF" class="brand-logo-pcf" />
+        <div class="brand-text">
+          <div class="brand-title">Quỹ tín dụng nhân dân Yên Thọ</div>
+          <div class="brand-sub">Quỹ của mọi nhà, hài hòa lợi ích</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-search">
+      <div class="search-box" id="topbarSearchBox">
+        <svg class="search-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="globalSearchInput" type="search" placeholder="Tra số hiệu, cụm từ chính xác (VD: 40/2026, ty le an toan von)... [Ctrl+K]" autocomplete="off" />
+        <button id="btnClearSearch" class="clear-btn hidden" title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm">&times;</button>
+        <kbd class="search-kbd">Ctrl K</kbd>
+      </div>
+      <!-- Instant Quick-Jump Dropdown -->
+      <div id="quickJumpBox" class="quick-jump hidden" role="listbox" aria-label="Gợi ý tra cứu tức thì"></div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="btn-group" title="Cỡ chữ đọc văn bản">
+        <button id="btnFontDec" class="tool-btn" title="Giảm cỡ chữ">A-</button>
+        <button id="btnFontInc" class="tool-btn" title="Tăng cỡ chữ">A+</button>
+      </div>
+      <div class="btn-group" title="Chế độ đọc">
+        <button class="tool-btn theme-btn" data-theme-val="light" title="Chế độ Sáng">Sáng</button>
+        <button class="tool-btn theme-btn" data-theme-val="sepia" title="Chế độ Giấy đọc sách">Giấy</button>
+        <button class="tool-btn theme-btn active" data-theme-val="dark" title="Chế độ Tối">Tối</button>
+      </div>
+      <button id="btnToggleOutline" class="icon-btn" title="Ẩn/hiện mục lục Điều/Khoản" aria-label="Ẩn/hiện mục lục Điều/Khoản">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Shell -->
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-tabs">
+        <button class="tab-btn active" data-tab="toc">Danh mục văn bản</button>
+        <button class="tab-btn" data-tab="saved">Đã lưu <span id="savedCount" class="pill tabular-nums">0</span></button>
+      </div>
+
+      <div id="tabToc" class="tab-panel active">
+        <div class="toc-filter-wrap">
+          <input id="tocFilterInput" type="search" placeholder="Lọc nhanh theo tên hoặc số hiệu..." autocomplete="off" />
+          <div class="toc-controls">
+            <button id="btnExpandAll" class="link-btn">Mở tất cả</button>
+            <span>•</span>
+            <button id="btnCollapseAll" class="link-btn">Thu gọn</button>
+          </div>
+        </div>
+        <nav id="tocTree" class="toc-tree" aria-label="Danh mục văn bản pháp luật"></nav>
+      </div>
+
+      <div id="tabSaved" class="tab-panel">
+        <div class="saved-section">
+          <div class="saved-heading">Văn bản đã đánh dấu</div>
+          <div id="bookmarkList" class="saved-list"></div>
+        </div>
+        <div class="saved-section">
+          <div class="saved-heading">Vừa xem gần đây</div>
+          <div id="recentList" class="saved-list"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sf-copy">&copy; 2026 Trịnh Đức Anh</div>
+      </div>
+    </aside>
+
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Center Content -->
+    <main class="main-area" id="mainArea">
+      <!-- Global Search Results View -->
+      <section id="searchView" class="search-view hidden">
+        <div class="search-view-header">
+          <div>
+            <h2 id="searchSummary">Kết quả tra cứu</h2>
+            <p class="muted" id="searchHint">Tìm chính xác theo cụm từ (hỗ trợ có dấu/không dấu), dùng dấu phẩy (,) để kết hợp nhiều cụm từ</p>
+          </div>
+          <button id="btnCloseSearch" class="btn-secondary">Quay lại văn bản</button>
+        </div>
+
+        <!-- Instant Filter Bar (Flex-Wrap, Zero Horizontal Scroll) -->
+        <div class="search-filters" id="searchFilters">
+          <div class="filter-row" id="searchTypePills">
+            <button class="filter-pill active" data-type="all">Tất cả</button>
+            <button class="filter-pill" data-type="vbhn">Văn bản hợp nhất (VBHN)</button>
+            <button class="filter-pill" data-type="upcoming">Sắp có hiệu lực</button>
+            <button class="filter-pill" data-type="summary">Bản tóm tắt</button>
+          </div>
+          <div class="filter-row filter-groups" id="searchGroupPills"></div>
+        </div>
+
+        <div id="searchResultsList" class="search-results"></div>
+      </section>
+
+      <!-- Document Reading View -->
+      <article id="readerView" class="reader-view">
+        <div class="doc-toolbar" id="docToolbar">
+          <div class="doc-breadcrumb" id="docBreadcrumb">Quỹ tín dụng nhân dân Yên Thọ</div>
+          <div class="doc-actions">
+            <button id="btnFindInDoc" class="btn-ghost" title="Tìm trong văn bản hiện tại (Ctrl+F)">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              Tìm trong bài
+            </button>
+            <button id="btnBookmark" class="btn-ghost" title="Đánh dấu văn bản này">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+              <span>Đánh dấu</span>
+            </button>
+            <button id="btnPrint" class="btn-ghost" title="In hoặc Lưu PDF khổ A4">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              In / PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Find-in-doc floating bar -->
+        <div id="findBar" class="find-bar hidden">
+          <input id="findInput" type="text" placeholder="Tìm trong văn bản đang mở..." autocomplete="off" />
+          <span id="findCount" class="find-count tabular-nums">0 / 0</span>
+          <button id="btnFindPrev" class="tool-btn" title="Kết quả trước">▲</button>
+          <button id="btnFindNext" class="tool-btn" title="Kết quả tiếp theo">▼</button>
+          <button id="btnFindClose" class="tool-btn" title="Đóng">&times;</button>
+        </div>
+
+        <div class="doc-paper" id="docPaper">
+          <header class="doc-header" id="docHeader">
+            <div class="doc-meta-row">
+              <div class="doc-group-badge" id="docGroupBadge"></div>
+              <div class="doc-eff-badge hidden" id="docEffBadge"></div>
+            </div>
+            <h1 class="doc-title" id="docTitle">Cổng Tra cứu Văn bản Pháp luật – Quỹ tín dụng nhân dân Yên Thọ</h1>
+            <div id="effectiveGuideBox" class="eff-guide-box hidden"></div>
+          </header>
+          <div id="docContent" class="doc-content">
+            <div class="loading-box">Đang nạp danh mục văn bản...</div>
+          </div>
+          <footer class="doc-footer-nav" id="docFooterNav">
+            <button id="btnPrevDoc" class="nav-card hidden">
+              <span class="nav-label">← Văn bản trước</span>
+              <span class="nav-name" id="prevDocName"></span>
+            </button>
+            <button id="btnNextDoc" class="nav-card next hidden">
+              <span class="nav-label">Văn bản tiếp theo →</span>
+              <span class="nav-name" id="nextDocName"></span>
+            </button>
+          </footer>
+          <footer class="portal-legal-footer">
+            <div class="plf-copy">&copy; 2026 Trịnh Đức Anh. All rights reserved.</div>
+          </footer>
+        </div>
+      </article>
+    </main>
+
+    <!-- Right Outline Sidebar (Chương / Mục / Điều) -->
+    <aside id="outlineSidebar" class="outline-sidebar">
+      <div class="outline-header">Mục lục trong bài</div>
+      <div id="outlineList" class="outline-list">
+        <div class="outline-empty">Chọn văn bản để xem mục lục Chương / Điều</div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Back to top button -->
+  <button id="btnBackToTop" class="back-to-top hidden" title="Lên đầu trang" aria-label="Lên đầu trang">↑</button>
+
+  <!-- Data scripts (100% offline-ready via file://) -->
+  <script src="data/toc.js"></script>
+  <script src="data/search-index.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

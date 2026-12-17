@@ -1,0 +1,1307 @@
+(function () {
+  "use strict";
+
+  const DATA = window.EBOOK_DATA || { title: "Cổng Tra cứu Văn bản Pháp luật – QTDND Yên Thọ", totalDocs: 0, toc: [], docs: [] };
+  const STORAGE_KEY_BM = "qtdyt_ebook_bookmarks_v2";
+  const STORAGE_KEY_RECENT = "qtdyt_ebook_recent_v2";
+  const STORAGE_KEY_PREFS = "qtdyt_ebook_prefs_v2";
+
+  const docCache = new Map();
+  let currentDocId = null;
+  let pendingHighlightQuery = "";
+  let pendingArticleLabel = "";
+  let searchNormCache = null;
+  let findMatches = [];
+  let findIndex = -1;
+
+  // Search view filter state
+  let lastSearchResults = [];
+  let lastSearchQuery = "";
+  let activeFilterType = "all"; // all | vbhn | upcoming | summary
+  let activeFilterGroup = "all";
+  let qjSelectedIndex = -1;
+  let qjItems = [];
+
+  // DOM refs
+  const $ = (id) => document.getElementById(id);
+  const elSidebar = $("sidebar");
+  const elBackdrop = $("sidebarBackdrop");
+  const elOutlineSidebar = $("outlineSidebar");
+  const elTocTree = $("tocTree");
+  const elTocFilter = $("tocFilterInput");
+  const elMainArea = $("mainArea");
+  const elReaderView = $("readerView");
+  const elSearchView = $("searchView");
+  const elGlobalSearch = $("globalSearchInput");
+  const elClearSearch = $("btnClearSearch");
+  const elQuickJump = $("quickJumpBox");
+  const elSearchSummary = $("searchSummary");
+  const elSearchHint = $("searchHint");
+  const elSearchTypePills = $("searchTypePills");
+  const elSearchGroupPills = $("searchGroupPills");
+  const elSearchResults = $("searchResultsList");
+  const elDocPaper = $("docPaper");
+  const elDocToolbar = $("docToolbar");
+  const elDocBreadcrumb = $("docBreadcrumb");
+  const elDocGroupBadge = $("docGroupBadge");
+  const elDocEffBadge = $("docEffBadge");
+  const elDocTitle = $("docTitle");
+  const elEffectiveGuideBox = $("effectiveGuideBox");
+  const elDocContent = $("docContent");
+  const elOutlineList = $("outlineList");
+  const elBookmarkBtn = $("btnBookmark");
+  const elBookmarkList = $("bookmarkList");
+  const elRecentList = $("recentList");
+  const elSavedCount = $("savedCount");
+  const elPrevDoc = $("btnPrevDoc");
+  const elNextDoc = $("btnNextDoc");
+  const elPrevDocName = $("prevDocName");
+  const elNextDocName = $("nextDocName");
+  const elFindBar = $("findBar");
+  const elFindInput = $("findInput");
+  const elFindCount = $("findCount");
+  const elBackToTop = $("btnBackToTop");
+
+  // Receive callback for per-doc JS modules (100% offline via file://)
+  const docWaiters = new Map();
+  window.__EBOOK_RECEIVE_DOC = function (payload) {
+    if (!payload || !payload.id) return;
+    docCache.set(payload.id, payload);
+    const waiters = docWaiters.get(payload.id);
+    if (waiters) {
+      waiters.forEach((resolve) => resolve(payload));
+      docWaiters.delete(payload.id);
+    }
+  };
+
+  function loadDocModule(docId) {
+    if (docCache.has(docId)) return Promise.resolve(docCache.get(docId));
+    return new Promise((resolve, reject) => {
+      if (!docWaiters.has(docId)) docWaiters.set(docId, []);
+      docWaiters.get(docId).push(resolve);
+      const script = document.createElement("script");
+      script.src = "data/docs/" + encodeURIComponent(docId) + ".js";
+      script.async = true;
+      script.onerror = () => {
+        docWaiters.delete(docId);
+        reject(new Error("Không tải được tệp văn bản: " + docId));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  function stripAccents(str) {
+    return (str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .toLowerCase();
+  }
+
+  function escapeHtml(s) {
+    return (s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function parseVnDate(str) {
+    const m = (str || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!m) return null;
+    return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  }
+
+  function isUpcomingDate(str, statusStr) {
+    if (statusStr && /sắp/i.test(statusStr)) return true;
+    const d = parseVnDate(str);
+    if (!d) return false;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return d > today;
+  }
+
+  // Preferences
+  function loadPrefs() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || "{}"); } catch { return {}; }
+  }
+  function savePrefs(p) {
+    try { localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(p)); } catch {}
+  }
+
+  const prefs = loadPrefs();
+  let fontSize = prefs.fontSize || 16;
+  let theme = prefs.theme || "dark";
+
+  function applyPrefs() {
+    document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.style.setProperty("--doc-font-size", fontSize + "px");
+    document.querySelectorAll(".theme-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.themeVal === theme);
+    });
+    savePrefs({ fontSize, theme });
+  }
+
+  // Bookmarks & Recent
+  function getBookmarks() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY_BM) || "[]"); } catch { return []; }
+  }
+  function setBookmarks(arr) {
+    try { localStorage.setItem(STORAGE_KEY_BM, JSON.stringify(arr)); } catch {}
+  }
+  function getRecents() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY_RECENT) || "[]"); } catch { return []; }
+  }
+  function pushRecent(docId) {
+    if (docId === "intro") return;
+    let arr = getRecents().filter((id) => id !== docId);
+    arr.unshift(docId);
+    arr = arr.slice(0, 12);
+    try { localStorage.setItem(STORAGE_KEY_RECENT, JSON.stringify(arr)); } catch {}
+    renderSavedLists();
+  }
+
+  function getDocMeta(docId) {
+    return DATA.docs.find((d) => d.id === docId);
+  }
+
+  function renderSavedLists() {
+    const bms = getBookmarks();
+    const recents = getRecents();
+    elSavedCount.textContent = String(bms.length);
+
+    elBookmarkList.innerHTML = bms.length
+      ? bms.map((id) => {
+          const m = getDocMeta(id);
+          return m ? `<button class="toc-item ${id === currentDocId ? "active" : ""}" data-doc-id="${id}">${escapeHtml(m.title)}</button>` : "";
+        }).join("")
+      : `<div class="saved-empty">Chưa đánh dấu văn bản nào. Bấm nút "Đánh dấu" khi đọc để ghim lại.</div>`;
+
+    elRecentList.innerHTML = recents.length
+      ? recents.map((id) => {
+          const m = getDocMeta(id);
+          return m ? `<button class="toc-item ${id === currentDocId ? "active" : ""}" data-doc-id="${id}">${escapeHtml(m.title)}</button>` : "";
+        }).join("")
+      : `<div class="saved-empty">Chưa có lịch sử tra cứu gần đây.</div>`;
+
+    updateBookmarkBtn();
+  }
+
+  function updateBookmarkBtn() {
+    const isBm = currentDocId && getBookmarks().includes(currentDocId);
+    elBookmarkBtn.classList.toggle("bookmarked", Boolean(isBm));
+    elBookmarkBtn.querySelector("span").textContent = isBm ? "Đã đánh dấu" : "Đánh dấu";
+  }
+
+  // ==================== TOC TREE ====================
+  function countDocsInNode(node) {
+    if (node.type === "doc") return 1;
+    if (node.type === "group") return (node.children || []).reduce((acc, c) => acc + countDocsInNode(c), 0);
+    return 0;
+  }
+
+  function buildTocHtml(nodes, filterNorm, depth) {
+    let html = "";
+    for (const node of nodes) {
+      if (node.type === "group") {
+        const inner = buildTocHtml(node.children || [], filterNorm, depth + 1);
+        const groupMatch = filterNorm && stripAccents(node.title).includes(filterNorm);
+        if (filterNorm && !inner && !groupMatch) continue;
+        const openClass = filterNorm || depth === 0 ? "open" : "";
+        const cnt = countDocsInNode(node);
+        html += `
+          <div class="toc-group ${openClass}" data-group-title="${escapeHtml(node.title)}">
+            <div class="toc-group-header">
+              <svg class="toc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 6 15 12 9 18"/></svg>
+              <span>${escapeHtml(node.title)}</span>
+              <span class="toc-group-count">${cnt}</span>
+            </div>
+            <div class="toc-children">${inner}</div>
+          </div>`;
+      } else if (node.type === "doc") {
+        if (filterNorm && !stripAccents(node.title).includes(filterNorm) && !stripAccents(node.group).includes(filterNorm)) {
+          continue;
+        }
+        const active = node.id === currentDocId ? "active" : "";
+        const extraCls = node.id === "intro" ? "intro-item" : "";
+        html += `<button class="toc-item ${extraCls} ${active}" data-doc-id="${node.id}" title="${escapeHtml(node.title)}">${escapeHtml(node.title)}</button>`;
+      }
+    }
+    return html;
+  }
+
+  function renderToc(filterText) {
+    const norm = stripAccents((filterText || "").trim());
+    elTocTree.innerHTML = buildTocHtml(DATA.toc, norm, 0) || `<div class="saved-empty" style="padding:12px">Không tìm thấy văn bản khớp bộ lọc.</div>`;
+  }
+
+  // ==================== IN-PAGE OUTLINE ====================
+  function isStandaloneBoldBlock(el) {
+    const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (!text || text.length < 5 || text.length > 160) return false;
+    const bolds = el.querySelectorAll("b, strong");
+    if (!bolds.length) return false;
+    let boldLen = 0;
+    bolds.forEach((b) => { boldLen += (b.textContent || "").replace(/\s+/g, " ").trim().length; });
+    return boldLen / text.length >= 0.72;
+  }
+
+  let outlineAnchors = [];
+  let activeOutlineAnchor = null;
+  let scrollSpyRaf = null;
+
+  function setActiveOutlineItem(anchor, autoScroll) {
+    if (!anchor || anchor === activeOutlineAnchor) return;
+    activeOutlineAnchor = anchor;
+    let activeBtn = null;
+    for (const item of outlineAnchors) {
+      const isMatch = item.anchor === anchor;
+      item.btn.classList.toggle("active", isMatch);
+      if (isMatch) activeBtn = item.btn;
+    }
+    if (activeBtn && autoScroll) {
+      const listRect = elOutlineList.getBoundingClientRect();
+      const btnRect = activeBtn.getBoundingClientRect();
+      if (btnRect.top < listRect.top + 8 || btnRect.bottom > listRect.bottom - 8) {
+        activeBtn.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+  }
+
+  function updateOutlineScrollSpy() {
+    if (!outlineAnchors.length || elReaderView.classList.contains("hidden") || currentDocId === "intro") return;
+    const threshold = elMainArea.getBoundingClientRect().top + 120;
+    let current = outlineAnchors[0].anchor;
+    for (const item of outlineAnchors) {
+      const top = item.el.getBoundingClientRect().top;
+      if (top <= threshold) {
+        current = item.anchor;
+      } else {
+        break;
+      }
+    }
+    setActiveOutlineItem(current, true);
+  }
+
+  function buildInPageOutline() {
+    outlineAnchors = [];
+    activeOutlineAnchor = null;
+    if (currentDocId === "intro") {
+      elOutlineList.innerHTML = `<div class="outline-empty">Mục lục Điều/Khoản sẽ tự động hiển thị khi bạn mở văn bản pháp luật.</div>`;
+      return;
+    }
+    const items = [];
+    const blocks = elDocContent.querySelectorAll("p, h1, h2, h3, h4, div");
+    let seq = 0;
+
+    // Tier 1: Chương / Phần / Mục / Điều / Phụ lục
+    blocks.forEach((el) => {
+      if (el.tagName === "DIV" && el.querySelector("p, h1, h2, h3, h4, table")) return;
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!txt || txt.length > 220) return;
+      let lvl = 0;
+      if (/^(CHƯƠNG|Chương|PHẦN|Phần|PHỤ LỤC|Phụ lục)\s+(?:thứ\s+)?(?:nhất|hai|ba|tư|năm|sáu|[IVXLCDM0-9]+)/i.test(txt)) lvl = 1;
+      else if (/^(MỤC|Mục)\s+[0-9IVXLCDM]+/i.test(txt)) lvl = 2;
+      else if (/^[IVXLCDM]+\.\s+\S/.test(txt) && /^H[2-4]$/.test(el.tagName)) lvl = 2;
+      else if (/^Điều\s+\d+[a-z]?[\.\:\s]/i.test(txt)) lvl = 3;
+      if (lvl) {
+        const anchor = "sec-" + (++seq);
+        el.id = anchor;
+        items.push({ anchor, el, text: txt.slice(0, 110), lvl });
+      }
+    });
+
+    // Tier 2 fallback: Headings & bold numbered sections
+    if (items.length < 2) {
+      elDocContent.querySelectorAll("h1, h2, h3, h4, p").forEach((el) => {
+        const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (!txt || txt.length < 5 || txt.length > 160) return;
+        const isH = /^H[1-4]$/.test(el.tagName);
+        if (isH || (isStandaloneBoldBlock(el) && /^([IVXLCDM]+\.|[0-9]+\.|[A-Z]\.)/.test(txt))) {
+          const anchor = "sec-" + (++seq);
+          el.id = anchor;
+          items.push({ anchor, el, text: txt.slice(0, 110), lvl: isH && el.tagName === "H2" ? 1 : 2 });
+        }
+      });
+    }
+
+    if (!items.length) {
+      elOutlineList.innerHTML = `<div class="outline-empty">Văn bản này không có phân mục Điều/Khoản rời.</div>`;
+      return;
+    }
+
+    elOutlineList.innerHTML = items
+      .map((it) => `<button class="outline-item lvl-${it.lvl}" data-anchor="${it.anchor}" title="${escapeHtml(it.text)}">${escapeHtml(it.text)}</button>`)
+      .join("");
+
+    const btns = elOutlineList.querySelectorAll(".outline-item");
+    outlineAnchors = items.map((it, i) => ({ anchor: it.anchor, el: it.el, btn: btns[i] }));
+    if (outlineAnchors.length) setActiveOutlineItem(outlineAnchors[0].anchor, false);
+  }
+
+  // ==================== EFFECTIVE DATE GUIDE ====================
+  function renderEffectiveGuide(meta) {
+    const em = meta && meta.effectiveMeta;
+    elDocEffBadge.classList.add("hidden");
+    elDocEffBadge.classList.remove("upcoming");
+    elEffectiveGuideBox.classList.add("hidden");
+    elEffectiveGuideBox.innerHTML = "";
+    if (!em) return;
+
+    if (em.consolidated && em.consolidated.length) {
+      elDocEffBadge.textContent = em.vbhnDate ? `VBHN ngày ${em.vbhnDate} • Hợp nhất ${em.consolidated.length} VB` : `Văn bản hợp nhất (${em.consolidated.length} VB)`;
+      elDocEffBadge.classList.remove("hidden");
+      const rows = em.consolidated.map((c) => {
+        const up = isUpcomingDate(c.effective, c.status);
+        const stCls = up ? "upcoming" : "active";
+        const stTxt = up ? "Sắp có hiệu lực" : "Đang hiệu lực";
+        return `<tr>
+          <td>${escapeHtml(c.role || "")}</td>
+          <td><strong>${escapeHtml(c.code || "")}</strong></td>
+          <td>${escapeHtml(c.issued || "—")}</td>
+          <td><strong>${escapeHtml(c.effective || "—")}</strong></td>
+          <td><span class="eff-status-pill ${stCls}">${stTxt}</span></td>
+        </tr>`;
+      }).join("");
+      elEffectiveGuideBox.innerHTML = `
+        <details open>
+          <summary>Chỉ dẫn hiệu lực từng văn bản được hợp nhất (${em.consolidated.length} văn bản)</summary>
+          <div class="eff-guide-table-wrap">
+            <table class="eff-guide-table">
+              <thead><tr><th>Vai trò</th><th>Số hiệu văn bản</th><th>Ngày ban hành</th><th>Ngày hiệu lực</th><th>Tình trạng</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </details>`;
+      elEffectiveGuideBox.classList.remove("hidden");
+    } else if (em.effective) {
+      const up = isUpcomingDate(em.effective, em.status);
+      elDocEffBadge.textContent = up ? `Sắp có hiệu lực từ ${em.effective}` : `Hiệu lực từ ${em.effective}`;
+      if (up) elDocEffBadge.classList.add("upcoming");
+      elDocEffBadge.classList.remove("hidden");
+    }
+  }
+
+  // ==================== HIGHLIGHT IN DOC (MULTI-TERM + JUMP TO ARTICLE) ====================
+  function clearHighlights() {
+    elDocContent.querySelectorAll("mark.hl").forEach((m) => {
+      const parent = m.parentNode;
+      parent.replaceChild(document.createTextNode(m.textContent), m);
+      parent.normalize();
+    });
+    findMatches = [];
+    findIndex = -1;
+    elFindCount.textContent = "0 / 0";
+  }
+
+  function parseQuery(raw) {
+    const q = (raw || "").trim();
+    const phrases = [];
+    let rest = q.replace(/"([^"]+)"/g, (_, p) => {
+      const pn = stripAccents(p.trim()).replace(/\s+/g, " ");
+      if (pn.length >= 2) phrases.push(pn);
+      return " ";
+    });
+    // Support comma-separated phrases, otherwise treat the entire query as one exact phrase
+    if (rest.includes(",")) {
+      rest.split(",").forEach((part) => {
+        const pn = stripAccents(part.trim()).replace(/\s+/g, " ");
+        if (pn.length >= 2) phrases.push(pn);
+      });
+    } else {
+      const pn = stripAccents(rest.trim()).replace(/\s+/g, " ");
+      if (pn.length >= 2) phrases.push(pn);
+    }
+    const fullNorm = stripAccents(q.replace(/"/g, "")).replace(/\s+/g, " ").trim();
+    const uniquePhrases = [...new Set(phrases.length ? phrases : (fullNorm.length >= 2 ? [fullNorm] : []))];
+    return { raw: q, fullNorm, phrases: uniquePhrases, terms: uniquePhrases, allTokens: uniquePhrases };
+  }
+
+  function escapeRegex(s) {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  // Find all exact-phrase matches with word-boundary awareness on alphanumeric edges
+  function findPhrasePositions(haystackNorm, phraseNorm, limit) {
+    if (!haystackNorm || !phraseNorm) return [];
+    const leadBoundary = /^[a-z0-9]/.test(phraseNorm) ? "(?<![a-z0-9])" : "";
+    const trailBoundary = /[a-z0-9]$/.test(phraseNorm) ? "(?![a-z0-9])" : "";
+    const re = new RegExp(leadBoundary + escapeRegex(phraseNorm) + trailBoundary, "g");
+    const positions = [];
+    let m;
+    while ((m = re.exec(haystackNorm)) !== null) {
+      positions.push(m.index);
+      if (limit && positions.length >= limit) break;
+    }
+    return positions;
+  }
+
+  function highlightInDoc(queryStr) {
+    clearHighlights();
+    const pq = parseQuery(queryStr);
+    if (!pq.phrases.length) return;
+
+    const sortedPhrases = [...pq.phrases].sort((a, b) => b.length - a.length);
+    const walker = document.createTreeWalker(elDocContent, NodeFilter.SHOW_TEXT, null);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      if (!n.nodeValue || !n.nodeValue.trim()) continue;
+      const pTag = n.parentElement && n.parentElement.tagName;
+      if (pTag === "SCRIPT" || pTag === "STYLE") continue;
+      nodes.push(n);
+    }
+
+    for (const textNode of nodes) {
+      const orig = textNode.nodeValue;
+      const norm = stripAccents(orig);
+      const ranges = [];
+      for (const ph of sortedPhrases) {
+        for (const idx of findPhrasePositions(norm, ph, 0)) {
+          const end = idx + ph.length;
+          if (!ranges.some((r) => idx < r[1] && end > r[0])) {
+            ranges.push([idx, end]);
+          }
+        }
+      }
+      if (!ranges.length) continue;
+      ranges.sort((a, b) => a[0] - b[0]);
+
+      const frag = document.createDocumentFragment();
+      let cursor = 0;
+      for (const [s, e] of ranges) {
+        if (s > cursor) frag.appendChild(document.createTextNode(orig.slice(cursor, s)));
+        const mark = document.createElement("mark");
+        mark.className = "hl";
+        mark.textContent = orig.slice(s, e);
+        frag.appendChild(mark);
+        cursor = e;
+      }
+      if (cursor < orig.length) frag.appendChild(document.createTextNode(orig.slice(cursor)));
+      textNode.parentNode.replaceChild(frag, textNode);
+    }
+
+    findMatches = Array.from(elDocContent.querySelectorAll("mark.hl"));
+    if (findMatches.length) {
+      focusMatch(0);
+    } else {
+      elFindCount.textContent = "0 / 0";
+    }
+  }
+
+  function focusMatch(idx) {
+    if (!findMatches.length) return;
+    if (findIndex >= 0 && findMatches[findIndex]) findMatches[findIndex].classList.remove("current");
+    findIndex = (idx + findMatches.length) % findMatches.length;
+    const target = findMatches[findIndex];
+    target.classList.add("current");
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    elFindCount.textContent = `${findIndex + 1} / ${findMatches.length}`;
+  }
+
+  function jumpToArticleInDoc(articleLabel) {
+    if (!articleLabel) return false;
+    const normTarget = stripAccents(articleLabel).slice(0, 48);
+    // Match against outline-anchored elements first, then all blocks
+    const candidates = elDocContent.querySelectorAll("[id^='sec-'], p, h1, h2, h3, h4");
+    for (const el of candidates) {
+      const normEl = stripAccents((el.textContent || "").replace(/\s+/g, " ").trim());
+      if (normEl.startsWith(normTarget) || (normTarget.length >= 12 && normEl.includes(normTarget))) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        el.classList.add("article-flash");
+        setTimeout(() => el.classList.remove("article-flash"), 2300);
+        // Move findIndex to first highlight inside or after this article
+        if (findMatches.length) {
+          const elTop = el.getBoundingClientRect().top;
+          const nearIdx = findMatches.findIndex((m) => m.getBoundingClientRect().top >= elTop - 10);
+          if (nearIdx >= 0) {
+            if (findIndex >= 0 && findMatches[findIndex]) findMatches[findIndex].classList.remove("current");
+            findIndex = nearIdx;
+            findMatches[findIndex].classList.add("current");
+            elFindCount.textContent = `${findIndex + 1} / ${findMatches.length}`;
+          }
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ==================== HOME INTERACTIVITY & COUNT-UP ====================
+  function wrapWideTables(root) {
+    root.querySelectorAll("table").forEach((tbl) => {
+      if (tbl.parentElement && tbl.parentElement.classList.contains("table-scroll")) return;
+      const wrap = document.createElement("div");
+      wrap.className = "table-scroll";
+      tbl.parentNode.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    });
+  }
+
+  function countTocDocs(node) {
+    if (node.type === "doc") return 1;
+    return (node.children || []).reduce((a, c) => a + countTocDocs(c), 0);
+  }
+
+  function renderHomeStats() {
+    const docs = DATA.docs.filter((d) => d.id !== "intro");
+    const groups = DATA.toc.filter((n) => n.type === "group");
+    const upFn = typeof isUpcomingDate === "function" ? isUpcomingDate : () => false;
+    const isUp = (d) => {
+      const em = d.effectiveMeta;
+      if (!em) return false;
+      if (em.consolidated && em.consolidated.some((c) => upFn(c.effective, c.status))) return true;
+      return em.effective ? upFn(em.effective, em.status) : false;
+    };
+    const stats = {
+      total: docs.length,
+      vbhn: docs.filter((d) => /VBHN/i.test(d.title)).length,
+      groups: groups.length,
+      upcoming: docs.filter(isUp).length,
+    };
+    elDocContent.querySelectorAll("[data-kpi-key]").forEach((el) => {
+      el.dataset.countup = String(stats[el.dataset.kpiKey] || 0);
+    });
+    const grid = $("homeTopicGrid");
+    if (grid) {
+      grid.innerHTML = groups.map((g) => {
+        const m = g.title.match(/^([IVXLCDM]+)\.\s*(.*)$/);
+        const num = m ? m[1] : "";
+        const name = m ? m[2] : g.title;
+        return `<button type="button" class="topic-card" data-open-group="${escapeHtml(g.title)}">
+          <span class="topic-num">${num}</span>
+          <span class="topic-card-title">${escapeHtml(name)}</span>
+          <span class="topic-card-meta"><span class="tabular-nums">${countTocDocs(g)} văn bản</span><span class="topic-card-arrow">→</span></span>
+        </button>`;
+      }).join("");
+    }
+  }
+
+  function bindHomeInteractions() {
+    renderHomeStats();
+    const heroInput = $("heroSearchInput");
+    const heroBtn = $("heroSearchBtn");
+    if (heroInput && heroBtn) {
+      const goSearch = () => {
+        const q = heroInput.value.trim();
+        if (!q) { heroInput.focus(); return; }
+        elGlobalSearch.value = q;
+        openFullSearchView(q);
+      };
+      heroBtn.addEventListener("click", goSearch);
+      heroInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); goSearch(); }
+      });
+    }
+
+    elDocContent.querySelectorAll("[data-quick-query]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const q = btn.dataset.quickQuery;
+        elGlobalSearch.value = q;
+        openFullSearchView(q);
+      });
+    });
+
+    elDocContent.querySelectorAll("[data-kpi-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.kpiAction;
+        if (act === "vbhn") {
+          openBrowseFilterView("vbhn", "Danh mục Văn bản hợp nhất (VBHN)");
+        } else if (act === "upcoming") {
+          openBrowseFilterView("upcoming", "Văn bản sắp có hiệu lực (2027)");
+        } else if (act === "groups") {
+          const sec = $("homeTopicsSection");
+          if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          openBrowseFilterView("all", "Toàn bộ văn bản hiện hành");
+        }
+      });
+    });
+
+    elDocContent.querySelectorAll("[data-open-group]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const grpTitle = btn.dataset.openGroup;
+        openBrowseFilterView("all", grpTitle, grpTitle);
+      });
+    });
+
+    // Subtle smooth count-up animation for KPI numbers
+    elDocContent.querySelectorAll("[data-countup]").forEach((el) => {
+      const target = Number(el.dataset.countup) || 0;
+      const startTime = performance.now();
+      const duration = 520;
+      function tick(now) {
+        const p = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = String(Math.round(target * eased));
+        if (p < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+  }
+
+  // ==================== OPEN DOCUMENT ====================
+  async function openDoc(docId, highlightQuery, articleLabel) {
+    const meta = getDocMeta(docId);
+    if (!meta) return;
+
+    closeQuickJump();
+    currentDocId = docId;
+    pendingHighlightQuery = highlightQuery || "";
+    pendingArticleLabel = articleLabel || "";
+
+    elSearchView.classList.add("hidden");
+    elReaderView.classList.remove("hidden");
+    closeMobileSidebar();
+
+    const isIntro = docId === "intro";
+    elDocPaper.classList.toggle("intro-mode", isIntro);
+    elDocToolbar.classList.toggle("hidden", isIntro);
+
+    elDocBreadcrumb.textContent = meta.group || "Quỹ tín dụng nhân dân Yên Thọ";
+    elDocGroupBadge.textContent = meta.group || "Văn bản pháp luật";
+    elDocTitle.textContent = meta.title;
+    renderEffectiveGuide(meta);
+    elDocContent.innerHTML = `<div class="loading-box">Đang mở văn bản...</div>`;
+
+    document.querySelectorAll(".toc-item").forEach((el) => {
+      el.classList.toggle("active", el.dataset.docId === docId);
+    });
+    const activeEl = elTocTree.querySelector(`.toc-item[data-doc-id="${docId}"]`);
+    if (activeEl) {
+      let p = activeEl.parentElement;
+      while (p && p !== elTocTree) {
+        if (p.classList.contains("toc-group")) p.classList.add("open");
+        p = p.parentElement;
+      }
+      activeEl.scrollIntoView({ block: "nearest" });
+    }
+
+    const idx = DATA.docs.findIndex((d) => d.id === docId);
+    if (idx > 0) {
+      elPrevDoc.classList.remove("hidden");
+      elPrevDoc.dataset.docId = DATA.docs[idx - 1].id;
+      elPrevDocName.textContent = DATA.docs[idx - 1].title;
+    } else {
+      elPrevDoc.classList.add("hidden");
+    }
+    if (idx >= 0 && idx < DATA.docs.length - 1) {
+      elNextDoc.classList.remove("hidden");
+      elNextDoc.dataset.docId = DATA.docs[idx + 1].id;
+      elNextDocName.textContent = DATA.docs[idx + 1].title;
+    } else {
+      elNextDoc.classList.add("hidden");
+    }
+
+    pushRecent(docId);
+    updateBookmarkBtn();
+    if (location.hash !== "#doc=" + docId) {
+      history.replaceState(null, "", "#doc=" + docId);
+    }
+
+    try {
+      const payload = await loadDocModule(docId);
+      if (currentDocId !== docId) return;
+      elDocContent.innerHTML = payload.html || "<p><em>Văn bản trống.</em></p>";
+      if (!isIntro) wrapWideTables(elDocContent);
+      elMainArea.scrollTop = 0;
+      buildInPageOutline();
+
+      if (isIntro) {
+        bindHomeInteractions();
+        elFindBar.classList.add("hidden");
+      } else if (pendingHighlightQuery) {
+        elFindBar.classList.remove("hidden");
+        elFindInput.value = pendingHighlightQuery;
+        highlightInDoc(pendingHighlightQuery);
+        if (pendingArticleLabel) {
+          setTimeout(() => jumpToArticleInDoc(pendingArticleLabel), 60);
+        }
+      } else {
+        elFindBar.classList.add("hidden");
+      }
+    } catch (err) {
+      elDocContent.innerHTML = `<div class="notice-box">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // ==================== INSTANT LEGAL SEARCH ENGINE V2 ====================
+  function ensureSearchNorm() {
+    if (searchNormCache) return searchNormCache;
+    const rawIndex = window.EBOOK_SEARCH_INDEX || [];
+    searchNormCache = rawIndex.map((item) => ({
+      id: item.id,
+      title: item.title,
+      group: item.group || "",
+      codes: item.codes || [],
+      vbhn: Boolean(item.vbhn),
+      summary: Boolean(item.summary),
+      upcoming: Boolean(item.upcoming),
+      eff: item.eff || "",
+      articles: item.articles || [],
+      normArticles: (item.articles || []).map((a) => [a[0], a[1], stripAccents(a[1])]),
+      text: item.text || "",
+      normTitle: stripAccents(item.title),
+      normText: stripAccents(item.text || ""),
+    }));
+    return searchNormCache;
+  }
+
+  // Binary search for enclosing Điều/Chương at char offset
+  function findEnclosingArticle(articles, offset) {
+    if (!articles || !articles.length || offset < 0) return "";
+    let lo = 0, hi = articles.length - 1, ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (articles[mid][0] <= offset) {
+        ans = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return ans >= 0 ? articles[ans][1] : "";
+  }
+
+  function highlightMultiSnippet(rawText, tokens) {
+    const safe = escapeHtml(rawText);
+    const normSafe = stripAccents(safe);
+    const sorted = [...new Set(tokens)].filter((t) => t.length >= 2).sort((a, b) => b.length - a.length);
+    const ranges = [];
+    for (const tok of sorted) {
+      let st = 0;
+      while (st < normSafe.length) {
+        const pos = normSafe.indexOf(tok, st);
+        if (pos === -1) break;
+        const end = pos + tok.length;
+        if (!ranges.some((r) => pos < r[1] && end > r[0])) ranges.push([pos, end]);
+        st = end;
+      }
+    }
+    if (!ranges.length) return safe;
+    ranges.sort((a, b) => a[0] - b[0]);
+    let out = "", cur = 0;
+    for (const [s, e] of ranges) {
+      if (s > cur) out += safe.slice(cur, s);
+      out += `<mark class="hl">${safe.slice(s, e)}</mark>`;
+      cur = e;
+    }
+    if (cur < safe.length) out += safe.slice(cur);
+    return out;
+  }
+
+  function executeSearch(rawQuery) {
+    const pq = parseQuery(rawQuery);
+    if (!pq.phrases.length) return [];
+
+    const index = ensureSearchNorm();
+    const results = [];
+    const phrases = pq.phrases;
+    const codeCandidate = pq.fullNorm.replace(/^(tt|nd|vbhn|qd|luat|cv)\s+/, "").trim();
+
+    for (const entry of index) {
+      if (entry.id === "intro") continue;
+
+      // 1. Document code match check
+      const codeExact = entry.codes.some((c) => c === codeCandidate || c === pq.fullNorm || (codeCandidate.length >= 3 && c.startsWith(codeCandidate)));
+
+      // 2. Title exact-phrase check (all phrases must appear in title or content)
+      const titleExact = phrases.every((ph) => findPhrasePositions(entry.normTitle, ph, 1).length > 0);
+
+      // 3. Content exact-phrase check (every phrase must appear contiguously with word boundaries)
+      let contentAllMatch = true;
+      let totalHits = 0;
+      const anchorPositions = [];
+
+      for (let i = 0; i < phrases.length; i++) {
+        const positions = findPhrasePositions(entry.normText, phrases[i], 99);
+        if (!positions.length) {
+          contentAllMatch = false;
+          break;
+        }
+        totalHits += positions.length;
+        if (i === 0) {
+          for (const p of positions) {
+            if (anchorPositions.length < 3 && anchorPositions.every((ap) => Math.abs(ap - p) > 260)) {
+              anchorPositions.push(p);
+            }
+          }
+        }
+      }
+
+      if (!codeExact && !titleExact && !contentAllMatch) continue;
+
+      // 4. Article heading exact-phrase match check
+      let matchedArticleHead = "";
+      let articleHeadingBonus = 0;
+      for (const a of entry.normArticles) {
+        if (phrases.every((ph) => findPhrasePositions(a[2], ph, 1).length > 0)) {
+          matchedArticleHead = a[1];
+          articleHeadingBonus = 400;
+          break;
+        }
+      }
+
+      // 5. Build up to 3 rich snippets with enclosing Điều/Chương
+      const snippets = [];
+      const usedPositions = anchorPositions.slice(0, 3);
+      for (const pos of usedPositions) {
+        const start = Math.max(0, pos - 75);
+        const end = Math.min(entry.text.length, pos + 195);
+        const rawSnip = (start > 0 ? "..." : "") + entry.text.slice(start, end).replace(/\n+/g, " ") + (end < entry.text.length ? "..." : "");
+        const artLabel = findEnclosingArticle(entry.articles, pos);
+        snippets.push({
+          article: artLabel,
+          html: highlightMultiSnippet(rawSnip, phrases),
+        });
+      }
+      if (!snippets.length) {
+        const fallbackText = entry.text.slice(0, 210).replace(/\n+/g, " ") + "...";
+        snippets.push({
+          article: matchedArticleHead,
+          html: highlightMultiSnippet(fallbackText, phrases),
+        });
+      }
+
+      const score =
+        (codeExact ? 2500 : 0) +
+        (titleExact ? 1200 : 0) +
+        articleHeadingBonus +
+        (contentAllMatch ? 250 : 0) +
+        Math.min(totalHits, 40) * 5;
+
+      results.push({
+        id: entry.id,
+        title: entry.title,
+        group: entry.group,
+        vbhn: entry.vbhn,
+        summary: entry.summary,
+        upcoming: entry.upcoming,
+        eff: entry.eff,
+        hits: totalHits || (titleExact || codeExact ? 1 : 0),
+        score,
+        topArticle: matchedArticleHead || (snippets[0] && snippets[0].article) || "",
+        snippets,
+      });
+    }
+
+    results.sort((a, b) => b.score - a.score);
+    return results;
+  }
+
+  // ==================== QUICK-JUMP INSTANT DROPDOWN ====================
+  function closeQuickJump() {
+    elQuickJump.classList.add("hidden");
+    qjSelectedIndex = -1;
+    qjItems = [];
+  }
+
+  function renderQuickJump(rawQuery) {
+    const q = (rawQuery || "").trim();
+    elClearSearch.classList.toggle("hidden", !q);
+    if (q.length < 2) {
+      closeQuickJump();
+      return;
+    }
+
+    const t0 = performance.now();
+    const results = executeSearch(q);
+    const ms = Math.max(1, Math.round(performance.now() - t0));
+    qjItems = results.slice(0, 6);
+    qjSelectedIndex = -1;
+
+    if (!qjItems.length) {
+      elQuickJump.innerHTML = `
+        <div class="qj-header"><span>Không tìm thấy kết quả cho "${escapeHtml(q)}"</span><span>${ms} ms</span></div>
+        <div style="padding:12px 14px;font-size:12.5px;color:var(--text-muted)">Thử rút gọn từ khóa, gõ không dấu hoặc tìm theo số hiệu (VD: 40/2026, 2161, tieu chuan giam doc).</div>`;
+      elQuickJump.classList.remove("hidden");
+      return;
+    }
+
+    const rows = qjItems.map((r, i) => `
+      <button type="button" class="qj-item" data-qj-idx="${i}" data-doc-id="${r.id}" data-article="${escapeHtml(r.topArticle)}">
+        <div class="qj-item-top">
+          <span class="qj-group">${escapeHtml(r.group)}</span>
+          ${r.vbhn ? `<span class="qj-badge vbhn">VBHN</span>` : ""}
+          ${r.upcoming ? `<span class="qj-badge upcoming">Sắp HL ${escapeHtml(r.eff)}</span>` : ""}
+        </div>
+        <div class="qj-title">${escapeHtml(r.title)}</div>
+        ${r.topArticle ? `<div class="qj-article">↳ ${escapeHtml(r.topArticle)}</div>` : ""}
+      </button>`).join("");
+
+    elQuickJump.innerHTML = `
+      <div class="qj-header">
+        <span>Gợi ý nhanh (${results.length} văn bản khớp)</span>
+        <span class="tabular-nums">${ms} ms</span>
+      </div>
+      ${rows}
+      <button type="button" class="qj-footer" id="btnQjSeeAll">
+        <span>Xem toàn bộ ${results.length} kết quả chi tiết kèm bộ lọc</span>
+        <span>Enter ↵</span>
+      </button>`;
+    elQuickJump.classList.remove("hidden");
+  }
+
+  function updateQjSelection() {
+    elQuickJump.querySelectorAll(".qj-item").forEach((el, idx) => {
+      el.classList.toggle("selected", idx === qjSelectedIndex);
+    });
+  }
+
+  // ==================== FULL SEARCH VIEW & FILTERING ====================
+  function openFullSearchView(rawQuery) {
+    closeQuickJump();
+    const q = (rawQuery || "").trim();
+    elClearSearch.classList.toggle("hidden", !q);
+    if (q.length < 2) {
+      elSearchView.classList.add("hidden");
+      elReaderView.classList.remove("hidden");
+      return;
+    }
+
+    const t0 = performance.now();
+    lastSearchResults = executeSearch(q);
+    const ms = Math.max(1, Math.round(performance.now() - t0));
+    lastSearchQuery = q;
+    activeFilterType = "all";
+    activeFilterGroup = "all";
+
+    elReaderView.classList.add("hidden");
+    elSearchView.classList.remove("hidden");
+    elMainArea.scrollTop = 0;
+
+    elSearchHint.textContent = `Tra cứu toàn văn 113 văn bản (2.935 Điều/Chương) trong ${ms} ms • Bấm trực tiếp vào Điều để nhảy tới đúng vị trí`;
+    renderSearchFiltersAndList();
+  }
+
+  function openBrowseFilterView(typeFilter, headingText, groupFilter) {
+    closeQuickJump();
+    const index = ensureSearchNorm();
+    lastSearchQuery = "";
+    lastSearchResults = index
+      .filter((e) => e.id !== "intro")
+      .map((e) => ({
+        id: e.id,
+        title: e.title,
+        group: e.group,
+        vbhn: e.vbhn,
+        summary: e.summary,
+        upcoming: e.upcoming,
+        eff: e.eff,
+        hits: 0,
+        topArticle: "",
+        snippets: [{ article: "", html: escapeHtml(e.text.slice(0, 220).replace(/\n+/g, " ")) + "..." }],
+      }));
+    activeFilterType = typeFilter || "all";
+    activeFilterGroup = groupFilter || "all";
+
+    elReaderView.classList.add("hidden");
+    elSearchView.classList.remove("hidden");
+    elMainArea.scrollTop = 0;
+
+    elSearchHint.textContent = headingText || "Danh mục văn bản theo bộ lọc";
+    renderSearchFiltersAndList();
+  }
+
+  function renderSearchFiltersAndList() {
+    // Counts for type pills (respecting group filter)
+    const byGroup = activeFilterGroup === "all"
+      ? lastSearchResults
+      : lastSearchResults.filter((r) => r.group === activeFilterGroup);
+
+    const cntAll = byGroup.length;
+    const cntVbhn = byGroup.filter((r) => r.vbhn).length;
+    const cntUp = byGroup.filter((r) => r.upcoming).length;
+    const cntSum = byGroup.filter((r) => r.summary).length;
+
+    elSearchTypePills.innerHTML = [
+      ["all", "Tất cả", cntAll],
+      ["vbhn", "Văn bản hợp nhất (VBHN)", cntVbhn],
+      ["upcoming", "Sắp có hiệu lực", cntUp],
+      ["summary", "Bản tóm tắt", cntSum],
+    ].map(([k, lbl, c]) =>
+      `<button type="button" class="filter-pill ${activeFilterType === k ? "active" : ""}" data-type="${k}">${lbl}<span class="fp-cnt">(${c})</span></button>`
+    ).join("");
+
+    // Group pills (respecting type filter)
+    const byType = lastSearchResults.filter((r) => {
+      if (activeFilterType === "vbhn") return r.vbhn;
+      if (activeFilterType === "upcoming") return r.upcoming;
+      if (activeFilterType === "summary") return r.summary;
+      return true;
+    });
+
+    const grpCounts = new Map();
+    for (const r of byType) {
+      if (!r.group) continue;
+      grpCounts.set(r.group, (grpCounts.get(r.group) || 0) + 1);
+    }
+
+    const grpPills = [`<button type="button" class="filter-pill ${activeFilterGroup === "all" ? "active" : ""}" data-group="all">Tất cả chuyên đề<span class="fp-cnt">(${byType.length})</span></button>`];
+    for (const [g, c] of grpCounts.entries()) {
+      const shortG = g.length > 34 ? g.slice(0, 34) + "…" : g;
+      grpPills.push(`<button type="button" class="filter-pill ${activeFilterGroup === g ? "active" : ""}" data-group="${escapeHtml(g)}" title="${escapeHtml(g)}">${escapeHtml(shortG)}<span class="fp-cnt">(${c})</span></button>`);
+    }
+    elSearchGroupPills.innerHTML = grpPills.join("");
+
+    // Final filtered list
+    const filtered = byType.filter((r) => activeFilterGroup === "all" || r.group === activeFilterGroup);
+
+    elSearchSummary.textContent = lastSearchQuery
+      ? `Tìm thấy ${filtered.length} văn bản cho "${lastSearchQuery}"`
+      : `Hiển thị ${filtered.length} văn bản`;
+
+    if (!filtered.length) {
+      elSearchResults.innerHTML = `<div class="notice-box">Không có văn bản nào khớp với từ khóa và bộ lọc hiện tại.</div>`;
+      return;
+    }
+
+    elSearchResults.innerHTML = filtered.slice(0, 120).map((r) => {
+      const snipsHtml = r.snippets.map((sn) => `
+        <div class="snippet-block" data-doc-id="${r.id}" data-query="${escapeHtml(lastSearchQuery)}" data-article="${escapeHtml(sn.article)}">
+          ${sn.article ? `<div class="snippet-article-tag">↳ ${escapeHtml(sn.article)}</div>` : ""}
+          <div class="snippet-text">${sn.html}</div>
+        </div>`).join("");
+
+      return `
+        <div class="search-card">
+          <div class="search-card-meta">
+            <span class="search-card-group">${escapeHtml(r.group)}</span>
+            ${r.vbhn ? `<span class="qj-badge vbhn">VBHN</span>` : ""}
+            ${r.upcoming ? `<span class="qj-badge upcoming">Sắp có hiệu lực (${escapeHtml(r.eff)})</span>` : ""}
+            ${r.hits ? `<span class="search-card-hits">${r.hits >= 99 ? "99+" : r.hits} lần khớp</span>` : ""}
+          </div>
+          <div class="search-card-title" data-doc-id="${r.id}" data-query="${escapeHtml(lastSearchQuery)}" data-article="${escapeHtml(r.topArticle)}">${escapeHtml(r.title)}</div>
+          <div class="search-snippets">${snipsHtml}</div>
+        </div>`;
+    }).join("");
+  }
+
+  function closeMobileSidebar() {
+    elSidebar.classList.remove("mobile-open");
+    elBackdrop.classList.add("hidden");
+  }
+
+  // ==================== EVENT BINDINGS ====================
+  function initEvents() {
+    $("btnToggleSidebar").addEventListener("click", () => {
+      if (window.innerWidth <= 860) {
+        const open = elSidebar.classList.toggle("mobile-open");
+        elBackdrop.classList.toggle("hidden", !open);
+      } else {
+        elSidebar.classList.toggle("collapsed");
+      }
+    });
+    elBackdrop.addEventListener("click", closeMobileSidebar);
+
+    $("btnToggleOutline").addEventListener("click", () => {
+      elOutlineSidebar.classList.toggle("collapsed");
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        (btn.dataset.tab === "toc" ? $("tabToc") : $("tabSaved")).classList.add("active");
+      });
+    });
+
+    elTocTree.addEventListener("click", (e) => {
+      const gh = e.target.closest(".toc-group-header");
+      if (gh) { gh.parentElement.classList.toggle("open"); return; }
+      const item = e.target.closest(".toc-item[data-doc-id]");
+      if (item) openDoc(item.dataset.docId);
+    });
+
+    const handleSavedClick = (e) => {
+      const btn = e.target.closest(".toc-item[data-doc-id]");
+      if (btn) openDoc(btn.dataset.docId);
+    };
+    elBookmarkList.addEventListener("click", handleSavedClick);
+    elRecentList.addEventListener("click", handleSavedClick);
+
+    elTocFilter.addEventListener("input", () => renderToc(elTocFilter.value));
+    $("btnExpandAll").addEventListener("click", () => {
+      elTocTree.querySelectorAll(".toc-group").forEach((g) => g.classList.add("open"));
+    });
+    $("btnCollapseAll").addEventListener("click", () => {
+      elTocTree.querySelectorAll(".toc-group").forEach((g) => g.classList.remove("open"));
+    });
+
+    elOutlineList.addEventListener("click", (e) => {
+      const btn = e.target.closest(".outline-item[data-anchor]");
+      if (!btn) return;
+      setActiveOutlineItem(btn.dataset.anchor, false);
+      const target = document.getElementById(btn.dataset.anchor);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    elPrevDoc.addEventListener("click", () => { if (elPrevDoc.dataset.docId) openDoc(elPrevDoc.dataset.docId); });
+    elNextDoc.addEventListener("click", () => { if (elNextDoc.dataset.docId) openDoc(elNextDoc.dataset.docId); });
+
+    // Topbar Instant Search + Quick-Jump Keyboard Nav
+    let searchTimer = null;
+    elGlobalSearch.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => renderQuickJump(elGlobalSearch.value), 90);
+    });
+    elGlobalSearch.addEventListener("focus", () => {
+      if (elGlobalSearch.value.trim().length >= 2) renderQuickJump(elGlobalSearch.value);
+    });
+    elGlobalSearch.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" && qjItems.length) {
+        e.preventDefault();
+        qjSelectedIndex = (qjSelectedIndex + 1) % qjItems.length;
+        updateQjSelection();
+      } else if (e.key === "ArrowUp" && qjItems.length) {
+        e.preventDefault();
+        qjSelectedIndex = (qjSelectedIndex - 1 + qjItems.length) % qjItems.length;
+        updateQjSelection();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (qjSelectedIndex >= 0 && qjItems[qjSelectedIndex]) {
+          const item = qjItems[qjSelectedIndex];
+          openDoc(item.id, elGlobalSearch.value.trim(), item.topArticle);
+        } else {
+          openFullSearchView(elGlobalSearch.value);
+        }
+      } else if (e.key === "Escape") {
+        closeQuickJump();
+      }
+    });
+
+    elQuickJump.addEventListener("click", (e) => {
+      const seeAll = e.target.closest("#btnQjSeeAll");
+      if (seeAll) { openFullSearchView(elGlobalSearch.value); return; }
+      const item = e.target.closest(".qj-item");
+      if (item) openDoc(item.dataset.docId, elGlobalSearch.value.trim(), item.dataset.article);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".topbar-search")) closeQuickJump();
+    });
+
+    elClearSearch.addEventListener("click", () => {
+      elGlobalSearch.value = "";
+      elClearSearch.classList.add("hidden");
+      closeQuickJump();
+      elSearchView.classList.add("hidden");
+      elReaderView.classList.remove("hidden");
+      elGlobalSearch.focus();
+    });
+
+    $("btnCloseSearch").addEventListener("click", () => {
+      elSearchView.classList.add("hidden");
+      elReaderView.classList.remove("hidden");
+    });
+
+    // Search Filter Pill Clicks
+    elSearchTypePills.addEventListener("click", (e) => {
+      const btn = e.target.closest(".filter-pill");
+      if (!btn) return;
+      activeFilterType = btn.dataset.type;
+      renderSearchFiltersAndList();
+    });
+    elSearchGroupPills.addEventListener("click", (e) => {
+      const btn = e.target.closest(".filter-pill");
+      if (!btn) return;
+      activeFilterGroup = btn.dataset.group;
+      renderSearchFiltersAndList();
+    });
+
+    // Search Result Card / Snippet Click -> Jump directly to Article!
+    elSearchResults.addEventListener("click", (e) => {
+      const target = e.target.closest("[data-doc-id]");
+      if (target) {
+        openDoc(target.dataset.docId, target.dataset.query || "", target.dataset.article || "");
+      }
+    });
+
+    // Find in doc
+    $("btnFindInDoc").addEventListener("click", () => {
+      elFindBar.classList.remove("hidden");
+      elFindInput.focus();
+      elFindInput.select();
+    });
+    let findTimer = null;
+    elFindInput.addEventListener("input", () => {
+      clearTimeout(findTimer);
+      findTimer = setTimeout(() => highlightInDoc(elFindInput.value), 140);
+    });
+    elFindInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); focusMatch(e.shiftKey ? findIndex - 1 : findIndex + 1); }
+      else if (e.key === "Escape") { elFindBar.classList.add("hidden"); clearHighlights(); }
+    });
+    $("btnFindPrev").addEventListener("click", () => focusMatch(findIndex - 1));
+    $("btnFindNext").addEventListener("click", () => focusMatch(findIndex + 1));
+    $("btnFindClose").addEventListener("click", () => { elFindBar.classList.add("hidden"); clearHighlights(); });
+
+    // Bookmark & Print
+    elBookmarkBtn.addEventListener("click", () => {
+      if (!currentDocId) return;
+      let bms = getBookmarks();
+      bms = bms.includes(currentDocId) ? bms.filter((id) => id !== currentDocId) : [currentDocId, ...bms];
+      setBookmarks(bms);
+      renderSavedLists();
+    });
+    $("btnPrint").addEventListener("click", () => window.print());
+
+    // Font & Theme
+    $("btnFontDec").addEventListener("click", () => { fontSize = Math.max(13, fontSize - 1); applyPrefs(); });
+    $("btnFontInc").addEventListener("click", () => { fontSize = Math.min(24, fontSize + 1); applyPrefs(); });
+    document.querySelectorAll(".theme-btn").forEach((btn) => {
+      btn.addEventListener("click", () => { theme = btn.dataset.themeVal; applyPrefs(); });
+    });
+
+    // Home brand click
+    const goHome = () => { if (DATA.docs.length) openDoc(DATA.docs[0].id); };
+    $("btnHome").addEventListener("click", goHome);
+    $("btnHome").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } });
+
+    // Back to top + Outline Scroll-Spy
+    elMainArea.addEventListener("scroll", () => {
+      elBackToTop.classList.toggle("hidden", elMainArea.scrollTop < 360);
+      if (!scrollSpyRaf) {
+        scrollSpyRaf = requestAnimationFrame(() => {
+          scrollSpyRaf = null;
+          updateOutlineScrollSpy();
+        });
+      }
+    });
+    elBackToTop.addEventListener("click", () => elMainArea.scrollTo({ top: 0, behavior: "smooth" }));
+
+    // Global keyboard shortcuts
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        elGlobalSearch.focus();
+        elGlobalSearch.select();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !elReaderView.classList.contains("hidden") && currentDocId !== "intro") {
+        e.preventDefault();
+        elFindBar.classList.remove("hidden");
+        elFindInput.focus();
+        elFindInput.select();
+      }
+    });
+
+    window.addEventListener("hashchange", () => {
+      const m = location.hash.match(/^#doc=(.+)$/);
+      if (m && m[1] !== currentDocId) openDoc(m[1]);
+    });
+  }
+
+  // Bootstrap
+  applyPrefs();
+  renderToc("");
+  renderSavedLists();
+  initEvents();
+
+  const hashMatch = location.hash.match(/^#doc=(.+)$/);
+  if (hashMatch && getDocMeta(hashMatch[1])) {
+    openDoc(hashMatch[1]);
+  } else if (DATA.docs.length) {
+    openDoc(DATA.docs[0].id);
+  }
+})();
