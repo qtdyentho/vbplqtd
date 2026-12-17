@@ -634,7 +634,7 @@
       });
     });
 
-    loadCommunityFeed();
+    if (window.loadCommunityFeed) window.loadCommunityFeed();
 
     // Subtle smooth count-up animation for KPI numbers
     elDocContent.querySelectorAll("[data-countup]").forEach((el) => {
@@ -1366,6 +1366,7 @@
         listEl.innerHTML = `<div class="cf-empty">Không tải được danh sách đóng góp lúc này.</div>`;
       }
     }
+    window.loadCommunityFeed = loadCommunityFeed;
 
     function isValidContactClient(contact) {
       const s = String(contact || "").trim();
@@ -1447,7 +1448,7 @@
             if (res.ok && data.ok) {
               statusEl.textContent = "Đã lưu an toàn & hiển thị thành công!";
               contribForm.reset();
-              loadCommunityFeed();
+              if (window.loadCommunityFeed) window.loadCommunityFeed();
               setTimeout(closeMsgModal, 1400);
             } else {
               statusEl.className = "contrib-status error";
