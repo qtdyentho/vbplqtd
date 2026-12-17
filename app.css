@@ -1640,6 +1640,82 @@ mark.hl.current {
   font-size: 13px;
 }
 
+/* Call for Contributions Card */
+.contribute-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hover);
+  border-left: 4px solid var(--gold-accent);
+  border-radius: 16px;
+  padding: 22px 26px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.contribute-content { min-width: 0; flex: 1; }
+.contribute-eyebrow {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gold-accent);
+  margin-bottom: 4px;
+}
+.doc-content .contribute-title {
+  font-family: var(--font-display);
+  font-size: 17.5px;
+  font-weight: 800;
+  color: var(--navy-heading);
+  margin: 0 0 6px;
+}
+.doc-content .contribute-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-body);
+  text-align: left;
+}
+.contribute-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 195px;
+}
+.contrib-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-main) !important;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none !important;
+  transition: all 150ms ease;
+  white-space: nowrap;
+}
+.contrib-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--primary);
+  color: var(--primary) !important;
+  transform: translateY(-1px);
+}
+.contrib-btn.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff !important;
+}
+.contrib-btn.primary:hover {
+  background: var(--primary-hover);
+  color: #ffffff !important;
+}
+
 /* Subtle Compact Legal & Source Footnote at bottom of Home */
 .source-footnote {
   margin-top: 6px;
@@ -1745,6 +1821,8 @@ mark.hl.current {
   .author-eyebrow { justify-content: center; }
   .doc-content .author-showcase-quote { text-align: left !important; }
   .author-showcase-links { justify-content: center; }
+  .contribute-card { flex-direction: column; align-items: stretch; padding: 20px 18px; gap: 14px; }
+  .contribute-actions { flex-direction: row; flex-wrap: wrap; min-width: 0; }
   .doc-footer-nav { grid-template-columns: 1fr; }
 }
 
