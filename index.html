@@ -193,31 +193,29 @@
     <div class="msg-modal-box">
       <div class="msg-modal-head">
         <div>
-          <div class="contribute-eyebrow">Cổng tri thức QTDND</div>
-          <h3 id="msgModalTitle" class="msg-modal-title">Đóng góp tài liệu &amp; Gửi tin nhắn</h3>
+          <h3 id="msgModalTitle" class="msg-modal-title">Gửi tài liệu &amp; Góp ý</h3>
         </div>
         <button id="btnCloseMsgModal" class="msg-modal-close" title="Đóng" aria-label="Đóng">&times;</button>
       </div>
-      <p class="msg-modal-desc">Gửi bổ sung <strong>VBQPPL</strong>, <strong>hướng dẫn nghiệp vụ, thông báo, khuyến cáo</strong> của <strong>NHNN</strong>, <strong>Hiệp hội QTDND</strong> hoặc góp ý sửa lỗi tra cứu.</p>
+      <p class="msg-modal-desc">Chia sẻ văn bản, tài liệu nghiệp vụ hoặc góp ý hoàn thiện hệ thống.</p>
       <form id="contribForm" class="contrib-form">
         <div class="contrib-row">
-          <input id="cfName" type="text" placeholder="Họ và tên (sẽ che bớt khi hiển thị)" required />
-          <input id="cfOrg" type="text" placeholder="Tên Quỹ / Đơn vị (VD: QTDND Yên Thọ)" required />
+          <input id="cfName" type="text" placeholder="Họ và tên" required />
+          <input id="cfOrg" type="text" placeholder="Tên Quỹ / Đơn vị" required />
         </div>
         <div class="contrib-row">
-          <input id="cfContact" type="text" placeholder="SĐT / Zalo hoặc Email (ẩn, chỉ Ban biên tập xem)" required />
+          <input id="cfContact" type="text" placeholder="Số điện thoại hoặc Email" required />
           <select id="cfType">
-            <option value="Văn bản quy phạm pháp luật">Loại: Văn bản quy phạm pháp luật</option>
-            <option value="Hướng dẫn / Thông báo NHNN">Loại: Hướng dẫn / Thông báo NHNN</option>
-            <option value="Khuyến cáo / Tài liệu Hiệp hội">Loại: Khuyến cáo / Tài liệu Hiệp hội QTDND</option>
-            <option value="Góp ý / Sửa lỗi tra cứu">Loại: Góp ý / Sửa lỗi tra cứu</option>
+            <option value="Văn bản pháp luật">Văn bản pháp luật</option>
+            <option value="Hướng dẫn / Thông báo NHNN">Hướng dẫn / Thông báo NHNN</option>
+            <option value="Tài liệu Hiệp hội QTDND">Tài liệu Hiệp hội QTDND</option>
+            <option value="Góp ý khác">Góp ý khác</option>
           </select>
         </div>
-        <textarea id="cfMessage" rows="3" placeholder="Nhập số hiệu văn bản, nội dung góp ý hoặc mô tả tài liệu đính kèm..." required></textarea>
+        <textarea id="cfMessage" rows="3" placeholder="Nội dung góp ý hoặc mô tả tài liệu..." required></textarea>
         <div class="cf-file-box">
-          <label for="cfFile" class="cf-file-label">Đính kèm tệp (tùy chọn, tối đa 10 MB):</label>
+          <label for="cfFile" class="cf-file-label">Đính kèm tệp (tối đa 10 MB)</label>
           <input id="cfFile" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.png,.jpg,.jpeg" />
-          <div class="cf-file-hint">Chỉ nhận: PDF, Word (.doc/.docx), Excel (.xls/.xlsx), TXT, MD, ảnh PNG/JPG. Tự động chặn file thực thi, macro (.docm/.xlsm), file nén &amp; mã độc.</div>
         </div>
         <div class="contrib-form-footer">
           <div class="contrib-quick-links">
