@@ -1665,62 +1665,136 @@ mark.hl.current {
   font-size: 13px;
 }
 
-/* Call for Contributions Card */
-.contribute-card {
+/* Compact Home Contribution Banner */
+.contribute-banner {
   background: var(--bg-surface);
   border: 1px solid var(--border-hover);
   border-left: 4px solid var(--gold-accent);
-  border-radius: 16px;
-  padding: 24px 28px;
+  border-radius: 14px;
+  padding: 16px 20px;
   box-shadow: var(--shadow-card);
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
 }
-.contribute-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.contribute-banner-text {
+  font-size: 13.2px;
+  line-height: 1.55;
+  color: var(--text-body);
 }
 .contribute-eyebrow {
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--gold-accent);
 }
-.doc-content .contribute-title {
+.contrib-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 150ms ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.contrib-btn.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+.contrib-btn.primary:hover {
+  background: var(--primary-hover);
+  transform: translateY(-1px);
+}
+
+/* Floating Quick-Message Modal */
+.msg-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.msg-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 12, 28, 0.65);
+  backdrop-filter: blur(3px);
+}
+.msg-modal-box {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hover);
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: var(--shadow-float);
+  animation: fadeSlideDown 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.msg-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.msg-modal-title {
   font-family: var(--font-display);
   font-size: 18px;
   font-weight: 800;
   color: var(--navy-heading);
-  margin: 0;
+  margin: 2px 0 0;
 }
-.doc-content .contribute-desc {
-  margin: 4px 0 0;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--text-body);
-  text-align: left;
+.msg-modal-close {
+  border: none;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.msg-modal-close:hover { background: var(--bg-hover); color: var(--text-main); }
+.msg-modal-desc {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
 }
 .contrib-form {
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  padding-top: 14px;
+  gap: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 .contrib-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 11px;
+  gap: 10px;
 }
 .contrib-form input,
 .contrib-form select,
 .contrib-form textarea {
   width: 100%;
-  padding: 10px 13px;
+  padding: 9px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
@@ -1737,7 +1811,7 @@ mark.hl.current {
   box-shadow: var(--shadow-focus);
   background: var(--bg-surface);
 }
-.contrib-form textarea { resize: vertical; min-height: 80px; }
+.contrib-form textarea { resize: vertical; min-height: 82px; }
 .contrib-form-footer {
   display: flex;
   align-items: center;
@@ -1757,7 +1831,7 @@ mark.hl.current {
 .contrib-submit-wrap {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   margin-left: auto;
 }
 .contrib-status {
@@ -1843,14 +1917,14 @@ mark.hl.current {
   font-size: 14px;
 }
 
-/* Back to top */
+/* Back to top & Quick Message FABs */
 .back-to-top {
   position: fixed;
   right: 22px;
-  bottom: 22px;
-  width: 42px; height: 42px;
+  bottom: 76px;
+  width: 44px; height: 44px;
   border-radius: 50%;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   background: var(--navy-deep);
   color: #ffffff;
   font-size: 18px;
@@ -1861,6 +1935,28 @@ mark.hl.current {
   transition: transform 150ms ease, background 150ms ease;
 }
 .back-to-top:hover { background: var(--primary); transform: translateY(-2px); }
+
+.fab-msg {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  width: 44px; height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, #004aa1, #1a77d7);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 74, 161, 0.38);
+  z-index: 50;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.fab-msg:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 12px 28px rgba(0, 74, 161, 0.48);
+}
 
 /* Sidebar backdrop mobile */
 .sidebar-backdrop {
@@ -1903,7 +1999,7 @@ mark.hl.current {
   .author-eyebrow { justify-content: center; }
   .doc-content .author-showcase-quote { text-align: left !important; }
   .author-showcase-links { justify-content: center; }
-  .contribute-card { padding: 20px 16px; }
+  .contribute-banner { flex-direction: column; align-items: flex-start; padding: 16px; gap: 12px; }
   .contrib-row { grid-template-columns: 1fr; }
   .contrib-submit-wrap { width: 100%; justify-content: flex-end; }
   .doc-footer-nav { grid-template-columns: 1fr; }

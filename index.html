@@ -181,8 +181,50 @@
     </aside>
   </div>
 
-  <!-- Back to top button -->
+  <!-- Back to top & Quick Message FABs -->
   <button id="btnBackToTop" class="back-to-top hidden" title="Lên đầu trang" aria-label="Lên đầu trang">↑</button>
+  <button id="btnQuickMsg" class="fab-msg" title="Đóng góp tài liệu / Gửi tin nhắn" aria-label="Đóng góp tài liệu / Gửi tin nhắn">
+    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+  </button>
+
+  <!-- Quick Message / Contribution Modal -->
+  <div id="msgModal" class="msg-modal hidden" role="dialog" aria-modal="true" aria-labelledby="msgModalTitle">
+    <div class="msg-modal-backdrop" id="msgModalBackdrop"></div>
+    <div class="msg-modal-box">
+      <div class="msg-modal-head">
+        <div>
+          <div class="contribute-eyebrow">Cổng tri thức QTDND</div>
+          <h3 id="msgModalTitle" class="msg-modal-title">Đóng góp tài liệu &amp; Gửi tin nhắn</h3>
+        </div>
+        <button id="btnCloseMsgModal" class="msg-modal-close" title="Đóng" aria-label="Đóng">&times;</button>
+      </div>
+      <p class="msg-modal-desc">Gửi bổ sung <strong>VBQPPL</strong>, <strong>hướng dẫn nghiệp vụ, thông báo, khuyến cáo</strong> của <strong>NHNN</strong>, <strong>Hiệp hội QTDND</strong> hoặc góp ý sửa lỗi tra cứu.</p>
+      <form id="contribForm" class="contrib-form">
+        <div class="contrib-row">
+          <input id="cfName" type="text" placeholder="Họ tên / Đơn vị (VD: QTDND Yên Thọ)" required />
+          <input id="cfContact" type="text" placeholder="SĐT / Zalo hoặc Email liên hệ" required />
+        </div>
+        <select id="cfType">
+          <option value="Văn bản quy phạm pháp luật">Loại tài liệu: Văn bản quy phạm pháp luật</option>
+          <option value="Hướng dẫn / Thông báo NHNN">Loại tài liệu: Hướng dẫn / Thông báo NHNN</option>
+          <option value="Khuyến cáo / Tài liệu Hiệp hội">Loại tài liệu: Khuyến cáo / Tài liệu Hiệp hội QTDND</option>
+          <option value="Góp ý / Sửa lỗi tra cứu">Loại tài liệu: Góp ý / Sửa lỗi tra cứu</option>
+        </select>
+        <textarea id="cfMessage" rows="3" placeholder="Nhập số hiệu văn bản, nội dung góp ý hoặc dán link chia sẻ tài liệu (Google Drive / OneDrive)..." required></textarea>
+        <div class="contrib-form-footer">
+          <div class="contrib-quick-links">
+            <a href="https://zalo.me/0965122111" target="_blank" rel="noopener" class="meta-link">Zalo 0965.122.111</a>
+            <span class="meta-sep">•</span>
+            <a href="https://www.facebook.com/qtdndyentho" target="_blank" rel="noopener" class="meta-link">Fanpage</a>
+          </div>
+          <div class="contrib-submit-wrap">
+            <span id="cfStatus" class="contrib-status"></span>
+            <button id="cfSubmitBtn" type="submit" class="contrib-btn primary">Gửi ngay</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Data scripts (100% offline-ready via file://) -->
   <script src="data/toc.js"></script>
