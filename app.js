@@ -1461,7 +1461,11 @@
         const file = cfFileEl && cfFileEl.files ? cfFileEl.files[0] : null;
         const statusEl = $("cfStatus");
         const submitBtn = $("cfSubmitBtn");
-        if (!name || !org || !msg) return;
+        if (!name || !org || !msg) {
+          statusEl.className = "contrib-status error";
+          statusEl.textContent = "Vui lòng nhập đầy đủ Họ tên, Tên Quỹ / Đơn vị và Nội dung.";
+          return;
+        }
 
         if (!isValidContactClient(contact)) {
           statusEl.className = "contrib-status error";
@@ -1498,6 +1502,7 @@
             }
             const res = await fetch(CONTRIB_SCRIPT_URL, {
               method: "POST",
+              redirect: "follow",
               headers: { "Content-Type": "text/plain;charset=utf-8" },
               body: JSON.stringify({ name, org, contact, type, message: msg, file: filePayload }),
             });

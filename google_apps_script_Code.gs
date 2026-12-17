@@ -189,7 +189,9 @@ function saveVerifiedFile(fileObj, org) {
   const folder = getOrCreateFolder();
   const created = folder.createFile(blob);
   // Giữ Private tuyệt đối, không bật chia sẻ công khai
-  created.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  try {
+    created.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  } catch (e) {}
   return created.getUrl();
 }
 
@@ -213,8 +215,11 @@ function doGet() {
       const [ts, name, org, _contact, type, msg, fileUrl, status] = rows[i];
       if (String(status || "").trim().toLowerCase() === "ẩn") continue;
       if (!String(msg || "").trim()) continue;
+      const timeStr = (ts instanceof Date)
+        ? Utilities.formatDate(ts, "Asia/Ho_Chi_Minh", "dd/MM/yyyy HH:mm")
+        : String(ts || "");
       items.push({
-        time: String(ts || ""),
+        time: timeStr,
         name: maskName(name),
         org: String(org || "").trim() || "Đơn vị thành viên",
         type: String(type || "").trim(),
