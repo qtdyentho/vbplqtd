@@ -15,7 +15,8 @@
  */
 
 const SHEET_NAME = "DongGop";
-const DRIVE_FOLDER_NAME = "TaiLieu_DongGop_VBPL_QTDND";
+const DRIVE_FOLDER_ID = "1qkSfjqWudbAOGm1iJ6srv_19-OdeT18w";
+const DRIVE_FOLDER_NAME = "VBPL Receis";
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 const HEADERS = [
@@ -60,6 +61,11 @@ function getOrCreateSheet() {
 }
 
 function getOrCreateFolder() {
+  if (DRIVE_FOLDER_ID) {
+    try {
+      return DriveApp.getFolderById(DRIVE_FOLDER_ID);
+    } catch (e) {}
+  }
   const folders = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
   if (folders.hasNext()) return folders.next();
   return DriveApp.createFolder(DRIVE_FOLDER_NAME);
