@@ -890,6 +890,42 @@ html, body {
 }
 .doc-content a { color: var(--primary); }
 .doc-content sup.fn-ref { color: var(--primary); font-weight: 700; font-size: 0.78em; }
+.doc-content a.fn-link {
+  text-decoration: none;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+.doc-content a.fn-link:hover {
+  background: var(--bg-active);
+  text-decoration: underline;
+}
+.doc-content a.fn-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 12px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.doc-content a.fn-back:hover {
+  background: var(--bg-active);
+  border-color: var(--primary);
+}
+.doc-content p.fn-note {
+  font-size: 0.94em;
+  padding: 6px 10px;
+  border-left: 2px solid var(--border-hover);
+  background: var(--bg-subtle);
+  border-radius: 0 8px 8px 0;
+}
 
 /* Highlight in doc & snippets */
 mark.hl {

@@ -1337,6 +1337,27 @@
     $("btnHome").addEventListener("click", goHome);
     $("btnHome").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } });
 
+    // In-document footnote / anchor links (#fn-1, #_ftn1, #_ftnref1...)
+    elDocContent.addEventListener("click", (e) => {
+      const a = e.target.closest('a[href^="#"]');
+      if (!a) return;
+      const targetId = decodeURIComponent(a.getAttribute("href").slice(1));
+      if (!targetId) return;
+      let target = document.getElementById(targetId);
+      if (!target) {
+        try {
+          target = elDocContent.querySelector(`[name="${CSS.escape(targetId)}"]`);
+        } catch {}
+      }
+      if (!target) return;
+      e.preventDefault();
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      const flashEl = target.closest("p, div, tr") || target;
+      flashEl.classList.remove("article-flash");
+      void flashEl.offsetWidth;
+      flashEl.classList.add("article-flash");
+    });
+
     // Back to top + Outline Scroll-Spy
     elMainArea.addEventListener("scroll", () => {
       elBackToTop.classList.toggle("hidden", elMainArea.scrollTop < 360);
