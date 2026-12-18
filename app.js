@@ -1146,6 +1146,7 @@
 
   function closeMobileSidebar() {
     elSidebar.classList.remove("mobile-open");
+    elOutlineSidebar.classList.remove("mobile-open");
     elBackdrop.classList.add("hidden");
   }
 
@@ -1153,6 +1154,7 @@
   function initEvents() {
     $("btnToggleSidebar").addEventListener("click", () => {
       if (window.innerWidth <= 860) {
+        elOutlineSidebar.classList.remove("mobile-open");
         const open = elSidebar.classList.toggle("mobile-open");
         elBackdrop.classList.toggle("hidden", !open);
       } else {
@@ -1162,7 +1164,13 @@
     elBackdrop.addEventListener("click", closeMobileSidebar);
 
     $("btnToggleOutline").addEventListener("click", () => {
-      elOutlineSidebar.classList.toggle("collapsed");
+      if (window.innerWidth <= 1180) {
+        elSidebar.classList.remove("mobile-open");
+        const open = elOutlineSidebar.classList.toggle("mobile-open");
+        elBackdrop.classList.toggle("hidden", !open);
+      } else {
+        elOutlineSidebar.classList.toggle("collapsed");
+      }
     });
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -1200,6 +1208,7 @@
       const btn = e.target.closest(".outline-item[data-anchor]");
       if (!btn) return;
       setActiveOutlineItem(btn.dataset.anchor, false);
+      if (window.innerWidth <= 1180) closeMobileSidebar();
       const target = document.getElementById(btn.dataset.anchor);
       if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
     });
