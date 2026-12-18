@@ -2,6 +2,7 @@
   "use strict";
 
   const DATA = window.EBOOK_DATA || { title: "Cổng Tra cứu Văn bản Pháp luật – QTDND Yên Thọ", totalDocs: 0, toc: [], docs: [] };
+  const ASSET_VERSION = "20261218";
   const STORAGE_KEY_BM = "qtdyt_ebook_bookmarks_v2";
   const STORAGE_KEY_RECENT = "qtdyt_ebook_recent_v2";
   const STORAGE_KEY_PREFS = "qtdyt_ebook_prefs_v2";
@@ -82,7 +83,7 @@
       if (!docWaiters.has(docId)) docWaiters.set(docId, []);
       docWaiters.get(docId).push(resolve);
       const script = document.createElement("script");
-      script.src = "data/docs/" + encodeURIComponent(docId) + ".js";
+      script.src = "data/docs/" + encodeURIComponent(docId) + ".js?v=" + ASSET_VERSION;
       script.async = true;
       script.onerror = () => {
         docWaiters.delete(docId);
@@ -744,7 +745,7 @@
     if (searchIndexPromise) return searchIndexPromise;
     searchIndexPromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "data/search-index.js";
+      s.src = "data/search-index.js?v=" + ASSET_VERSION;
       s.async = true;
       s.onload = () => resolve(window.EBOOK_SEARCH_INDEX || []);
       s.onerror = () => {
