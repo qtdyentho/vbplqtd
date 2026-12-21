@@ -97,6 +97,16 @@ for did, head_txt in vbhn_preambles:
         add_alias("/".join(code.split("/")[:2]), did, overwrite=False)
 
 CANONICAL_OVERRIDES = {
+    "479/2004/qd-nhnn": "19-vbhn-nhnn-he-thong-tai-khoan-ke-toan-tctd",
+    "29/2026/tt-nhnn": "86-vbhn-quy-dinh-ve-hoat-dong-cho-vay-cua-tctd-doi-voi-khach-hang",
+    "10/2026/tt-nhnn": "58-2026-vbhn-hop-nhat-thong-tu-so-27-2024-28-2025-10-2026",
+    "28/2025/tt-nhnn": "58-2026-vbhn-hop-nhat-thong-tu-so-27-2024-28-2025-10-2026",
+    "thong tu so 29": "14-2026-vbhn-hop-nhat-thong-tu-so-29-2024-08-2025-63-2025-quy-dinh-ve-qt",
+    "thong tu 29": "14-2026-vbhn-hop-nhat-thong-tu-so-29-2024-08-2025-63-2025-quy-dinh-ve-qt",
+    "thong tu so 27": "58-2026-vbhn-hop-nhat-thong-tu-so-27-2024-28-2025-10-2026",
+    "thong tu 27": "58-2026-vbhn-hop-nhat-thong-tu-so-27-2024-28-2025-10-2026",
+    "luat thue thu nhap doanh nghiep": "113-vbhn-vpqh-luat-thue-thu-nhap-doanh-nghiep",
+    "luat thue tndn": "113-vbhn-vpqh-luat-thue-thu-nhap-doanh-nghiep",
     "luat cac to chuc tin dung": "143-2026-vbhn-lq-vpqh-luat-cac-to-chuc-tin-dung",
     "luat to chuc tin dung": "143-2026-vbhn-lq-vpqh-luat-cac-to-chuc-tin-dung",
     "luat cac tctd": "143-2026-vbhn-lq-vpqh-luat-cac-to-chuc-tin-dung",

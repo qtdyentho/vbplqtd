@@ -553,7 +553,12 @@
   function resolveTargetDoc(targetText, currentDocId) {
     const map = getXrefMap();
     if (!targetText) return currentDocId;
-    const norm = stripAccents(targetText).replace(/\s+/g, " ").trim();
+    const norm = stripAccents(targetText)
+      .replace(/\u00a0/g, " ")
+      .replace(/\s*\/\s*/g, "/")
+      .replace(/-\s+/g, "-")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!norm || /\b(?:luat|bo luat|nghi dinh|thong tu|quyet dinh)\s+nay$/.test(norm)) {
       return currentDocId;
     }
@@ -610,7 +615,7 @@
     const ART_NUM_LIST = "\\d+[a-zA-Z]?(?:\\s*(?:,|và|hoặc)\\s*\\d+[a-zA-Z]?)*";
     const ITEM_RE_SRC = `(?:điểm\\s+[a-zđ](?:\\s*(?:,|và|hoặc)\\s*[a-zđ])*\\s+)?(?:khoản\\s+\\d+(?:\\s*(?:,|và|hoặc)\\s*(?:khoản\\s+)?\\d+)*\\s+)?(?:các\\s+)?[Đđ]iều\\s+${ART_NUM_LIST}`;
     const GROUP_RE = new RegExp(
-      `(${ITEM_RE_SRC}(?:\\s*(?:,|và|hoặc)\\s*${ITEM_RE_SRC})*)(?:\\s+(?:của\\s+)?((?:Bộ\\s+)?[Ll]uật|Nghị\\s+định|Thông\\s+tư|Quyết\\s+định)(?:\\s+này|\\s+số\\s+[0-9A-Za-zÀ-ỹĐđ/\\-]+|\\s+[^.;:\\n()]{2,65})?)?`,
+      `(${ITEM_RE_SRC}(?:\\s*(?:,|và|hoặc)\\s*${ITEM_RE_SRC})*)(?:\\s+(?:của\\s+)?((?:Bộ\\s+)?[Ll]uật|Nghị\\s+định|Thông\\s+tư|Quyết\\s+định)(?:\\s+này|\\s+số\\s+[0-9A-Za-zÀ-ỹĐđ/\\-\\s]{3,28}|\\s+[^.;:\\n()]{2,65})?)?`,
       "gi"
     );
     const SINGLE_ITEM_RE = new RegExp(
