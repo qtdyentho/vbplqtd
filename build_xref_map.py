@@ -13,7 +13,6 @@ def strip_accents(s):
     return s
 
 def extract_article_numbers(html_str):
-    # Strip tags to lines to find Điều N. or Điều Na.
     txt = re.sub(r"</(p|h1|h2|h3|h4|div|tr|li)>", "\n", html_str, flags=re.I)
     txt = re.sub(r"<br\s*/?>", "\n", txt, flags=re.I)
     txt = re.sub(r"<[^>]+>", " ", txt)
@@ -43,7 +42,8 @@ def add_alias(key, doc_id, overwrite=False):
     if overwrite or k not in aliases:
         aliases[k] = doc_id
 
-# First pass: collect article sets for every non-summary, non-intro doc
+# First pass: collect article sets and direct titles/codes
+vbhn_preambles = []
 for d in toc_data.get("docs", []):
     did = d["id"]
     if did == "intro" or "tom-tat" in did or d.get("effectiveMeta", {}).get("status") == "Bản tóm tắt":
@@ -53,11 +53,11 @@ for d in toc_data.get("docs", []):
         continue
     with open(p, "r", encoding="utf-8") as f:
         obj = json.loads(f.read().split("window.__EBOOK_RECEIVE_DOC(", 1)[1].rsplit(");", 1)[0])
-    arts = extract_article_numbers(obj.get("html", ""))
+    html_str = obj.get("html", "")
+    arts = extract_article_numbers(html_str)
     if not arts:
         continue
     title = d["title"]
-    # Short code/name for display
     short_title = title.split("–")[0].strip() if "–" in title else title
     docs_meta[did] = {
         "title": title,
@@ -65,33 +65,43 @@ for d in toc_data.get("docs", []):
         "articles": arts,
     }
 
-    # Extract document code patterns like 143/2026/VBHN-LQ-VPQH, 29/2024/TT-NHNN, 181/2025/NĐ-CP
     for m in re.finditer(r"\b(\d+/\d{4}/[A-Za-zĐđ\-]+|\d+/VBHN-[A-Za-zĐđ\-]+|\d+/QĐ-[A-Za-zĐđ\-]+)\b", title):
         code = m.group(1)
         add_alias(code, did)
-        # Also number/year prefix e.g. 181/2025
         num_yr = "/".join(code.split("/")[:2])
         add_alias(num_yr, did)
 
-    # Extract law/decree name after "–"
     if "–" in title:
         name_part = title.split("–", 1)[1].strip()
         name_clean = re.sub(r"\s*\([^)]*\)\s*", " ", name_part).strip()
         add_alias(name_clean, did)
-        # Remove leading "Quy định chi tiết..." if any, keep core "Luật ..."
         m_law = re.search(r"((?:Bộ luật|Luật)\s+[^,(]+)", name_clean, re.I)
         if m_law:
             law_name = m_law.group(1).strip()
-            # Only map direct law docs (not hướng dẫn/sửa đổi) as primary law alias
             if not re.search(r"(hướng dẫn|sửa đổi|bổ sung|quy định chi tiết|xử phạt)", title, re.I):
                 add_alias(law_name, did, overwrite=True)
 
-# Explicit high-priority canonical aliases & consolidated (VBHN) mappings
+    if "vbhn" in did.lower():
+        head_txt = re.sub(r"<[^>]+>", " ", html_str[:6000])
+        head_txt = re.sub(r"\s+", " ", head_txt)
+        vbhn_preambles.append((did, head_txt))
+
+# Second pass: extract consolidated source codes from VBHN preambles
+# Stop at "Chương I" or "Điều 1." so we only read the consolidation preamble
+for did, head_txt in vbhn_preambles:
+    m_stop = re.search(r"(?:Chương\s+I\b|Điều\s+1\.)", head_txt)
+    preamble = head_txt[:m_stop.start()] if m_stop else head_txt[:2500]
+    for m in re.finditer(r"\b(\d+/\d{4}/(?:QH\d+|NĐ-CP|TT-NHNN|TT-BTC|TT-BTP|TTLT-[A-ZĐ\-]+))\b", preamble):
+        code = m.group(1)
+        add_alias(code, did, overwrite=False)
+        add_alias("/".join(code.split("/")[:2]), did, overwrite=False)
+
 CANONICAL_OVERRIDES = {
     "luat cac to chuc tin dung": "143-2026-vbhn-lq-vpqh-luat-cac-to-chuc-tin-dung",
     "luat to chuc tin dung": "143-2026-vbhn-lq-vpqh-luat-cac-to-chuc-tin-dung",
     "luat cac tctd": "143-2026-vbhn-lq-vpqh-luat-cac-to-chuc-tin-dung",
     "32/2024/qh15": "143-2026-vbhn-lq-vpqh-luat-cac-to-chuc-tin-dung",
+    "96/2025/qh15": "143-2026-vbhn-lq-vpqh-luat-cac-to-chuc-tin-dung",
     "luat hop tac xa": "101-vbhn-vpqh-luat-hop-tac-xa",
     "17/2023/qh15": "101-vbhn-vpqh-luat-hop-tac-xa",
     "bo luat lao dong": "18-vbhn-vpqh-bo-luat-lao-dong",
@@ -99,6 +109,7 @@ CANONICAL_OVERRIDES = {
     "luat bao hiem xa hoi": "41-2024-qh15-luat-bao-hiem-xa-hoi",
     "41/2024/qh15": "41-2024-qh15-luat-bao-hiem-xa-hoi",
     "luat bao hiem tien gui": "111-2025-qh15-luat-bao-hiem-tien-gui",
+    "111/2025/qh15": "111-2025-qh15-luat-bao-hiem-tien-gui",
     "luat phong, chong rua tien": "14-2022-qh15-luat-phong-chong-rua-tien",
     "luat phong chong rua tien": "14-2022-qh15-luat-phong-chong-rua-tien",
     "luat dat dai": "31-2024-qh15-luat-dat-dai",
@@ -115,18 +126,32 @@ CANONICAL_OVERRIDES = {
     "luat ngan hang nha nuoc": "46-2010-qh12-luat-ngan-hang-nha-nuoc-viet-nam",
     "luat ngan hang nha nuoc viet nam": "46-2010-qh12-luat-ngan-hang-nha-nuoc-viet-nam",
     "29/2024/tt-nhnn": "14-2026-vbhn-hop-nhat-thong-tu-so-29-2024-08-2025-63-2025-quy-dinh-ve-qt",
+    "08/2025/tt-nhnn": "14-2026-vbhn-hop-nhat-thong-tu-so-29-2024-08-2025-63-2025-quy-dinh-ve-qt",
     "01/2025/tt-nhnn": "64-vbhn-nhnn-cap-giay-phep-qtdnd",
     "53/2025/tt-nhnn": "65-vbhn-quy-dinh-mang-luoi-hoat-dong-tctd-la-htx",
     "27/2024/tt-nhnn": "58-2026-vbhn-hop-nhat-thong-tu-so-27-2024-28-2025-10-2026",
     "39/2016/tt-nhnn": "86-vbhn-quy-dinh-ve-hoat-dong-cho-vay-cua-tctd-doi-voi-khach-hang",
+    "06/2023/tt-nhnn": "86-vbhn-quy-dinh-ve-hoat-dong-cho-vay-cua-tctd-doi-voi-khach-hang",
+    "12/2024/tt-nhnn": "86-vbhn-quy-dinh-ve-hoat-dong-cho-vay-cua-tctd-doi-voi-khach-hang",
     "15/2024/tt-nhnn": "75-vbhn-nhnn-cung-ung-dich-vu-thanh-toan-khong-dung-tien-mat",
     "18/2025/tt-nhnn": "116-2026-vbhn-he-thong-thong-tin-giam-sat",
+    "55/2026/tt-nhnn": "116-2026-vbhn-he-thong-thong-tin-giam-sat",
     "15/2023/tt-nhnn": "104-2026-quy-dinh-ve-cic",
     "99/2020/nd-cp": "2161-vbhn-btp-dang-ky-bien-phap-bao-dam",
+    "18/2026/nd-cp": "2161-vbhn-btp-dang-ky-bien-phap-bao-dam",
     "113/2024/nd-cp": "113-2024-nd-cp-huong-dan-luat-hop-tac-xa",
     "440/2026/nd-cp": "440-2026-nd-cp-huong-dan-luat-hop-tac-xa",
     "181/2025/nd-cp": "181-2025-nd-cp-huong-dan-luat-thue-gtgt",
+    "123/2020/nd-cp": "18-vbhn-btc-hoa-don-chung-tu",
+    "70/2025/nd-cp": "18-vbhn-btc-hoa-don-chung-tu",
     "50/2024/tt-nhnn": "50-2024-tt-nhnn-quy-dinh-an-toan-bao-mat-viec-cung-cap-dich-vu-truc-tuye",
+    "10/2014/tt-nhnn": "19-vbhn-nhnn-he-thong-tai-khoan-ke-toan-tctd",
+    "22/2017/tt-nhnn": "19-vbhn-nhnn-he-thong-tai-khoan-ke-toan-tctd",
+    "27/2021/tt-nhnn": "19-vbhn-nhnn-he-thong-tai-khoan-ke-toan-tctd",
+    "05/2025/tt-nhnn": "07-vbhn-nhnn-giao-nhan-bao-quan-van-chuyen-tien-mat",
+    "24/2026/tt-nhnn": "82-vbhn-phan-loai-tai-san-co-tctd-la-htx",
+    "427/2026/nd-cp": "120-2026-vbhn-nd-nhnn-phong-chong-rua-tien",
+    "432/2026/nd-cp": "121-2026-vbhn-nd-nhnn-phat-hanh-tien-bao-quan-van-chuyen",
 }
 for k, v in CANONICAL_OVERRIDES.items():
     if v in docs_meta:

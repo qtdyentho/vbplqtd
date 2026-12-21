@@ -580,23 +580,47 @@
     return meta.articles.includes(String(artNo).toLowerCase());
   }
 
+  function unwrapRedundantInlineTags(root) {
+    root.querySelectorAll("span, font").forEach((el) => {
+      if (el.id || el.className || el.getAttribute("onclick") || el.getAttribute("style")) return;
+      const parent = el.parentNode;
+      if (!parent) return;
+      while (el.firstChild) parent.insertBefore(el.firstChild, el);
+      parent.removeChild(el);
+    });
+    // Also unwrap pure wrapper SPANs inside CHM docs that only carry lang/empty attrs
+    root.querySelectorAll("span[lang], span:not([class]):not([id])").forEach((el) => {
+      if (el.closest(".fn-note, .eff-guide-box, .table-scroll")) return;
+      const st = (el.getAttribute("style") || "").trim();
+      if (st && /color|background|display|font-weight/i.test(st)) return;
+      const parent = el.parentNode;
+      if (!parent) return;
+      while (el.firstChild) parent.insertBefore(el.firstChild, el);
+      parent.removeChild(el);
+    });
+    root.normalize();
+  }
+
   function linkifyCrossReferences(root, currentDocId) {
     const map = getXrefMap();
     if (!map || !map.docs || !Object.keys(map.docs).length) return;
 
-    const ITEM_RE_SRC = "(?:điểm\\s+[a-zđ]\\s+)?(?:khoản\\s+\\d+(?:\\s*,\\s*\\d+)*(?:\\s+và\\s+\\d+)?\\s+)?Điều\\s+\\d+[a-zA-Z]?";
+    unwrapRedundantInlineTags(root);
+
+    const ART_NUM_LIST = "\\d+[a-zA-Z]?(?:\\s*(?:,|và|hoặc)\\s*\\d+[a-zA-Z]?)*";
+    const ITEM_RE_SRC = `(?:điểm\\s+[a-zđ](?:\\s*(?:,|và|hoặc)\\s*[a-zđ])*\\s+)?(?:khoản\\s+\\d+(?:\\s*(?:,|và|hoặc)\\s*(?:khoản\\s+)?\\d+)*\\s+)?(?:các\\s+)?[Đđ]iều\\s+${ART_NUM_LIST}`;
     const GROUP_RE = new RegExp(
-      `(${ITEM_RE_SRC}(?:\\s*(?:,|và|hoặc)\\s*${ITEM_RE_SRC})*)(?:\\s+(?:của\\s+)?((?:Bộ\\s+)?(?:Luật|luật)|Nghị\\s+định|Thông\\s+tư|Quyết\\s+định)(?:\\s+này|\\s+số\\s+[\\w/\\-]+|\\s+[A-ZĐÂĂÊÔƠƯ][^.;:\\n()]{2,55})?)?`,
-      "g"
+      `(${ITEM_RE_SRC}(?:\\s*(?:,|và|hoặc)\\s*${ITEM_RE_SRC})*)(?:\\s+(?:của\\s+)?((?:Bộ\\s+)?[Ll]uật|Nghị\\s+định|Thông\\s+tư|Quyết\\s+định)(?:\\s+này|\\s+số\\s+[0-9A-Za-zÀ-ỹĐđ/\\-]+|\\s+[^.;:\\n()]{2,65})?)?`,
+      "gi"
     );
     const SINGLE_ITEM_RE = new RegExp(
-      "(?:điểm\\s+([a-zđ])\\s+)?(?:khoản\\s+(\\d+)(?:\\s*(?:,|và)\\s*\\d+)*\\s+)?Điều\\s+(\\d+[a-zA-Z]?)",
+      `(?:điểm\\s+([a-zđ])(?:\\s*(?:,|và|hoặc)\\s*[a-zđ])*\\s+)?(?:khoản\\s+(\\d+)(?:\\s*(?:,|và|hoặc)\\s*(?:khoản\\s+)?\\d+)*\\s+)?(?:các\\s+)?[Đđ]iều\\s+(${ART_NUM_LIST})`,
       "gi"
     );
 
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
-        if (!node.nodeValue || node.nodeValue.indexOf("Điều") === -1) return NodeFilter.FILTER_REJECT;
+        if (!node.nodeValue || !/[Đđ]iều/i.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
         const p = node.parentElement;
         if (!p) return NodeFilter.FILTER_REJECT;
         if (p.closest("a, button, script, style, h1, h2, h3, h4, .fn-note, .eff-guide-box")) {
@@ -613,7 +637,7 @@
     for (const node of textNodes) {
       const text = node.nodeValue;
       const pTag = node.parentElement;
-      const isHeadingPara = pTag && pTag.tagName === "STRONG" && /^\s*Điều\s+\d+/.test(pTag.textContent || "");
+      const isHeadingPara = pTag && pTag.tagName === "STRONG" && /^\s*Điều\s+\d+/i.test(pTag.textContent || "");
 
       GROUP_RE.lastIndex = 0;
       let m;
@@ -624,34 +648,57 @@
         const matchStart = m.index;
         const matchEnd = GROUP_RE.lastIndex;
         // Skip actual article heading definition at the start of paragraph (e.g. "Điều 9. Tiêu chuẩn...")
-        if ((isHeadingPara || /^\s*Điều\s+\d+[a-zA-Z]?\s*[.:]/.test(text.slice(matchStart))) && matchStart < 4) {
+        if ((isHeadingPara || /^\s*Điều\s+\d+[a-zA-Z]?\s*[.:]/i.test(text.slice(matchStart))) && matchStart < 4) {
           continue;
         }
 
         const refsPart = m[1];
         const targetTail = m[2] ? m[0].slice(refsPart.length).trim() : "";
-        // Trim trailing non-title words from targetTail
-        const cleanTail = targetTail.replace(/\s+(?:quy định|ban hành|được|như sau|có hiệu lực|và|hoặc|bao gồm|gồm|là)\b.*$/i, "").trim();
-        const targetDocId = cleanTail ? resolveTargetDoc(cleanTail, currentDocId) : currentDocId;
+        const cleanTail = targetTail.replace(/\s+(?:quy định|ban hành|được|như sau|có hiệu lực|và|hoặc|bao gồm|gồm|là|ngày|tháng|năm|đã|thực hiện|tại|theo|để|nếu|khi|thì)\b.*$/i, "").trim();
+
+        let targetDocId = currentDocId;
+        if (cleanTail) {
+          // If tail is just bare "luật" / "của luật" / "thông tư" without name/number (meaning "of the Law" in generic prose, skip unless "này")
+          const bareNorm = stripAccents(cleanTail).replace(/^cua\s+/, "").trim();
+          if (/^(?:luat|bo luat|nghi dinh|thong tu|quyet dinh)$/.test(bareNorm)) {
+            targetDocId = null;
+          } else {
+            targetDocId = resolveTargetDoc(cleanTail, currentDocId);
+          }
+        }
         if (!targetDocId || !map.docs[targetDocId]) continue;
 
-        // Parse individual refs inside refsPart
+        // Parse individual refs inside refsPart (supporting multi-article lists like "Điều 8, 9, 10")
         SINGLE_ITEM_RE.lastIndex = 0;
         let sm;
         const subLinks = [];
         while ((sm = SINGLE_ITEM_RE.exec(refsPart)) !== null) {
           const point = (sm[1] || "").toLowerCase();
           const clause = sm[2] || "";
-          const art = (sm[3] || "").toLowerCase();
-          if (docHasArticle(targetDocId, art)) {
-            subLinks.push({
-              start: sm.index,
-              end: SINGLE_ITEM_RE.lastIndex,
-              text: sm[0],
-              point,
-              clause,
-              art,
-            });
+          const artListStr = sm[3] || "";
+          const baseStart = sm.index;
+          const wholeItem = sm[0];
+
+          // Find all article numbers inside artListStr
+          const listOffsetInItem = wholeItem.lastIndexOf(artListStr);
+          const numRe = /\d+[a-zA-Z]?/g;
+          let nm;
+          let isFirstNum = true;
+          while ((nm = numRe.exec(artListStr)) !== null) {
+            const art = nm[0].toLowerCase();
+            if (docHasArticle(targetDocId, art)) {
+              const sPos = isFirstNum ? baseStart : (baseStart + listOffsetInItem + nm.index);
+              const ePos = baseStart + listOffsetInItem + nm.index + nm[0].length;
+              subLinks.push({
+                start: sPos,
+                end: ePos,
+                text: refsPart.slice(sPos, ePos),
+                point: isFirstNum ? point : "",
+                clause: isFirstNum ? clause : "",
+                art,
+              });
+            }
+            isFirstNum = false;
           }
         }
         if (!subLinks.length) continue;
@@ -680,7 +727,6 @@
         if (subCur < refsPart.length) {
           frag.appendChild(document.createTextNode(refsPart.slice(subCur)));
         }
-        // Append the rest of m[0] (the law/decree name tail)
         const tailStr = m[0].slice(refsPart.length);
         if (tailStr) frag.appendChild(document.createTextNode(tailStr));
 
