@@ -20,9 +20,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20261218" />
-  <link rel="shortcut icon" type="image/x-icon" href="assets/favicon.ico?v=20261218" />
-  <link rel="stylesheet" href="app.css?v=20261218" />
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20261221" />
+  <link rel="shortcut icon" type="image/x-icon" href="assets/favicon.ico?v=20261221" />
+  <link rel="stylesheet" href="app.css?v=20261221" />
 </head>
 <body>
   <!-- Top App Bar (Co-opBank Deep Navy #022753) -->
@@ -248,8 +248,25 @@
     </div>
   </div>
 
+  <!-- Cross-reference Tooltip / Bottom-Sheet Popover -->
+  <div id="xrefPopover" class="xref-popover hidden" role="dialog" aria-label="Xem nhanh điều khoản liên quan">
+    <div class="xref-pop-head">
+      <div class="xref-pop-meta">
+        <span id="xrefPopDoc" class="xref-pop-doc"></span>
+        <span id="xrefPopTitle" class="xref-pop-title"></span>
+      </div>
+      <button id="btnCloseXrefPop" class="xref-pop-close" title="Đóng" aria-label="Đóng">&times;</button>
+    </div>
+    <div id="xrefPopBody" class="xref-pop-body"></div>
+    <div class="xref-pop-foot">
+      <button id="btnXrefToggleFull" type="button" class="xref-pop-btn subtle hidden">Xem cả Điều</button>
+      <button id="btnXrefGoDoc" type="button" class="xref-pop-btn primary">Đi tới Điều này →</button>
+    </div>
+  </div>
+
   <!-- Data scripts (search-index.js is lazy-loaded on demand) -->
-  <script src="data/toc.js?v=20261218"></script>
-  <script src="app.js?v=20261218" defer></script>
+  <script src="data/toc.js?v=20261221"></script>
+  <script src="data/xref-map.js?v=20261221"></script>
+  <script src="app.js?v=20261221" defer></script>
 </body>
 </html>

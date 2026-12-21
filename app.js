@@ -2,7 +2,7 @@
   "use strict";
 
   const DATA = window.EBOOK_DATA || { title: "Cổng Tra cứu Văn bản Pháp luật – QTDND Yên Thọ", totalDocs: 0, toc: [], docs: [] };
-  const ASSET_VERSION = "20261218";
+  const ASSET_VERSION = "20261221";
   const STORAGE_KEY_BM = "qtdyt_ebook_bookmarks_v2";
   const STORAGE_KEY_RECENT = "qtdyt_ebook_recent_v2";
   const STORAGE_KEY_PREFS = "qtdyt_ebook_prefs_v2";
@@ -531,6 +531,417 @@
     return false;
   }
 
+  // ==================== CROSS-REFERENCE LINKS & TOOLTIP POPOVER ====================
+  const XREF_SNIPPET_CACHE = new Map();
+  let xrefSortedAliases = null;
+  let activeXrefAnchor = null;
+  let xrefHoverTimer = null;
+  let xrefCloseTimer = null;
+  let xrefCurrentState = null;
+
+  function getXrefMap() {
+    return window.EBOOK_XREF_MAP || { docs: {}, aliases: {} };
+  }
+
+  function getSortedAliases() {
+    if (xrefSortedAliases) return xrefSortedAliases;
+    const map = getXrefMap().aliases || {};
+    xrefSortedAliases = Object.keys(map).sort((a, b) => b.length - a.length);
+    return xrefSortedAliases;
+  }
+
+  function resolveTargetDoc(targetText, currentDocId) {
+    const map = getXrefMap();
+    if (!targetText) return currentDocId;
+    const norm = stripAccents(targetText).replace(/\s+/g, " ").trim();
+    if (!norm || /\b(?:luat|bo luat|nghi dinh|thong tu|quyet dinh)\s+nay$/.test(norm)) {
+      return currentDocId;
+    }
+    const clean = norm.replace(/^cua\s+/, "").trim();
+    // 1. Direct code match (e.g. "nghi dinh so 181/2025/nd-cp" or "181/2025")
+    const codeMatch = clean.match(/\b(\d+\/\d{4}(?:\/[a-z0-9\-]+)?)\b/);
+    if (codeMatch && map.aliases[codeMatch[1]]) {
+      return map.aliases[codeMatch[1]];
+    }
+    // 2. Prefix match against known document/law aliases (longest first)
+    const keys = getSortedAliases();
+    for (const k of keys) {
+      if (k.length < 6) continue;
+      if (clean === k || clean.startsWith(k + " ") || clean.startsWith(k + ",")) {
+        return map.aliases[k];
+      }
+    }
+    return null;
+  }
+
+  function docHasArticle(docId, artNo) {
+    const meta = getXrefMap().docs[docId];
+    if (!meta || !Array.isArray(meta.articles)) return false;
+    return meta.articles.includes(String(artNo).toLowerCase());
+  }
+
+  function linkifyCrossReferences(root, currentDocId) {
+    const map = getXrefMap();
+    if (!map || !map.docs || !Object.keys(map.docs).length) return;
+
+    const ITEM_RE_SRC = "(?:điểm\\s+[a-zđ]\\s+)?(?:khoản\\s+\\d+(?:\\s*,\\s*\\d+)*(?:\\s+và\\s+\\d+)?\\s+)?Điều\\s+\\d+[a-zA-Z]?";
+    const GROUP_RE = new RegExp(
+      `(${ITEM_RE_SRC}(?:\\s*(?:,|và|hoặc)\\s*${ITEM_RE_SRC})*)(?:\\s+(?:của\\s+)?((?:Bộ\\s+)?(?:Luật|luật)|Nghị\\s+định|Thông\\s+tư|Quyết\\s+định)(?:\\s+này|\\s+số\\s+[\\w/\\-]+|\\s+[A-ZĐÂĂÊÔƠƯ][^.;:\\n()]{2,55})?)?`,
+      "g"
+    );
+    const SINGLE_ITEM_RE = new RegExp(
+      "(?:điểm\\s+([a-zđ])\\s+)?(?:khoản\\s+(\\d+)(?:\\s*(?:,|và)\\s*\\d+)*\\s+)?Điều\\s+(\\d+[a-zA-Z]?)",
+      "gi"
+    );
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || node.nodeValue.indexOf("Điều") === -1) return NodeFilter.FILTER_REJECT;
+        const p = node.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        if (p.closest("a, button, script, style, h1, h2, h3, h4, .fn-note, .eff-guide-box")) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+
+    const textNodes = [];
+    let cur;
+    while ((cur = walker.nextNode())) textNodes.push(cur);
+
+    for (const node of textNodes) {
+      const text = node.nodeValue;
+      const pTag = node.parentElement;
+      const isHeadingPara = pTag && pTag.tagName === "STRONG" && /^\s*Điều\s+\d+/.test(pTag.textContent || "");
+
+      GROUP_RE.lastIndex = 0;
+      let m;
+      let lastIdx = 0;
+      let frag = null;
+
+      while ((m = GROUP_RE.exec(text)) !== null) {
+        const matchStart = m.index;
+        const matchEnd = GROUP_RE.lastIndex;
+        // Skip actual article heading definition at the start of paragraph (e.g. "Điều 9. Tiêu chuẩn...")
+        if ((isHeadingPara || /^\s*Điều\s+\d+[a-zA-Z]?\s*[.:]/.test(text.slice(matchStart))) && matchStart < 4) {
+          continue;
+        }
+
+        const refsPart = m[1];
+        const targetTail = m[2] ? m[0].slice(refsPart.length).trim() : "";
+        // Trim trailing non-title words from targetTail
+        const cleanTail = targetTail.replace(/\s+(?:quy định|ban hành|được|như sau|có hiệu lực|và|hoặc|bao gồm|gồm|là)\b.*$/i, "").trim();
+        const targetDocId = cleanTail ? resolveTargetDoc(cleanTail, currentDocId) : currentDocId;
+        if (!targetDocId || !map.docs[targetDocId]) continue;
+
+        // Parse individual refs inside refsPart
+        SINGLE_ITEM_RE.lastIndex = 0;
+        let sm;
+        const subLinks = [];
+        while ((sm = SINGLE_ITEM_RE.exec(refsPart)) !== null) {
+          const point = (sm[1] || "").toLowerCase();
+          const clause = sm[2] || "";
+          const art = (sm[3] || "").toLowerCase();
+          if (docHasArticle(targetDocId, art)) {
+            subLinks.push({
+              start: sm.index,
+              end: SINGLE_ITEM_RE.lastIndex,
+              text: sm[0],
+              point,
+              clause,
+              art,
+            });
+          }
+        }
+        if (!subLinks.length) continue;
+
+        if (!frag) frag = document.createDocumentFragment();
+        if (matchStart > lastIdx) {
+          frag.appendChild(document.createTextNode(text.slice(lastIdx, matchStart)));
+        }
+
+        let subCur = 0;
+        for (const sl of subLinks) {
+          if (sl.start > subCur) {
+            frag.appendChild(document.createTextNode(refsPart.slice(subCur, sl.start)));
+          }
+          const a = document.createElement("a");
+          a.className = "xref-link";
+          a.href = `#xref-${targetDocId}-dieu-${sl.art}`;
+          a.textContent = sl.text;
+          a.dataset.xrefDoc = targetDocId;
+          a.dataset.xrefArt = sl.art;
+          if (sl.clause) a.dataset.xrefClause = sl.clause;
+          if (sl.point) a.dataset.xrefPoint = sl.point;
+          frag.appendChild(a);
+          subCur = sl.end;
+        }
+        if (subCur < refsPart.length) {
+          frag.appendChild(document.createTextNode(refsPart.slice(subCur)));
+        }
+        // Append the rest of m[0] (the law/decree name tail)
+        const tailStr = m[0].slice(refsPart.length);
+        if (tailStr) frag.appendChild(document.createTextNode(tailStr));
+
+        lastIdx = matchEnd;
+      }
+
+      if (frag) {
+        if (lastIdx < text.length) {
+          frag.appendChild(document.createTextNode(text.slice(lastIdx)));
+        }
+        node.parentNode.replaceChild(frag, node);
+      }
+    }
+  }
+
+  function extractArticleClauseSnippet(html, artNo, clauseNo, pointNo) {
+    const key = `${artNo}|${clauseNo || ""}|${pointNo || ""}`;
+    const box = document.createElement("div");
+    box.innerHTML = html || "";
+
+    const blocks = Array.from(box.children);
+    const artRe = new RegExp(`^Điều\\s+${artNo}(?:\\.|\\s|:|$)`, "i");
+    const nextArtRe = /^(?:Điều\s+\d+[a-zA-Z]?(?:\.|\s|:|$)|Chương\s+[IVXLCDM0-9]+|Mục\s+\d+|PHỤ\s+LỤC|Phần\s+[IVXLCDM0-9]+)/i;
+
+    let startIdx = -1;
+    for (let i = 0; i < blocks.length; i++) {
+      if (blocks[i].classList.contains("fn-note")) continue;
+      const t = (blocks[i].textContent || "").trim();
+      if (artRe.test(t)) {
+        startIdx = i;
+        break;
+      }
+    }
+    if (startIdx === -1) return null;
+
+    const artBlocks = [blocks[startIdx]];
+    for (let i = startIdx + 1; i < blocks.length; i++) {
+      if (blocks[i].classList.contains("fn-note")) break;
+      const t = (blocks[i].textContent || "").trim();
+      if (nextArtRe.test(t)) break;
+      artBlocks.push(blocks[i]);
+      if (artBlocks.length >= 60) break;
+    }
+
+    const artTitle = (artBlocks[0].textContent || "").trim();
+    const fullHtml = artBlocks.map((b) => `<p>${b.innerHTML}</p>`).join("");
+
+    let focusedHtml = "";
+    if (clauseNo) {
+      const clRe = new RegExp(`^${clauseNo}\\.\\s`);
+      const nextClRe = /^\d+\.\s/;
+      let clStart = -1;
+      for (let i = 0; i < artBlocks.length; i++) {
+        const t = (artBlocks[i].textContent || "").trim();
+        if (clRe.test(t)) {
+          clStart = i;
+          break;
+        }
+      }
+      if (clStart >= 0) {
+        const clBlocks = [artBlocks[clStart]];
+        for (let i = clStart + 1; i < artBlocks.length; i++) {
+          const t = (artBlocks[i].textContent || "").trim();
+          if (nextClRe.test(t)) break;
+          clBlocks.push(artBlocks[i]);
+        }
+        focusedHtml = clBlocks.map((b, idx) => {
+          let inner = b.innerHTML;
+          if (pointNo) {
+            const ptRe = new RegExp(`(^|\\s)(${pointNo}\\)\\s[^<]+)`, "i");
+            inner = inner.replace(ptRe, `$1<span class="xref-point-hl">$2</span>`);
+          }
+          return `<p class="${idx === 0 || !pointNo ? "xref-clause-hl" : ""}">${inner}</p>`;
+        }).join("");
+      }
+    }
+
+    return {
+      key,
+      artTitle,
+      fullHtml,
+      focusedHtml: focusedHtml || fullHtml,
+      hasFocused: Boolean(focusedHtml && focusedHtml !== fullHtml),
+    };
+  }
+
+  function positionXrefPopover(anchorEl) {
+    const pop = $("xrefPopover");
+    if (!pop || !anchorEl) return;
+    if (window.innerWidth <= 640) return; // CSS handles mobile bottom sheet
+
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = Math.min(490, window.innerWidth - 24);
+    const popH = Math.min(420, Math.round(window.innerHeight * 0.68));
+
+    let left = rect.left;
+    if (left + popW > window.innerWidth - 12) {
+      left = Math.max(12, window.innerWidth - popW - 12);
+    }
+
+    let top = rect.bottom + 8;
+    if (top + popH > window.innerHeight - 12) {
+      const aboveTop = rect.top - popH - 8;
+      top = aboveTop >= 68 ? aboveTop : Math.max(68, window.innerHeight - popH - 12);
+    }
+
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function hideXrefPopover() {
+    const pop = $("xrefPopover");
+    if (pop) pop.classList.add("hidden");
+    if (activeXrefAnchor) {
+      activeXrefAnchor.classList.remove("active");
+      activeXrefAnchor = null;
+    }
+    xrefCurrentState = null;
+  }
+
+  async function showXrefPopover(anchorEl) {
+    const pop = $("xrefPopover");
+    if (!pop || !anchorEl) return;
+    const docId = anchorEl.dataset.xrefDoc;
+    const artNo = anchorEl.dataset.xrefArt;
+    const clauseNo = anchorEl.dataset.xrefClause || "";
+    const pointNo = anchorEl.dataset.xrefPoint || "";
+    if (!docId || !artNo) return;
+
+    if (activeXrefAnchor && activeXrefAnchor !== anchorEl) {
+      activeXrefAnchor.classList.remove("active");
+    }
+    activeXrefAnchor = anchorEl;
+    anchorEl.classList.add("active");
+
+    const mapMeta = getXrefMap().docs[docId];
+    const docMeta = getDocMeta(docId);
+    const docLabel = (mapMeta && mapMeta.short) || (docMeta && docMeta.title) || docId;
+    const refLabel = [
+      pointNo ? `điểm ${pointNo}` : "",
+      clauseNo ? `khoản ${clauseNo}` : "",
+      `Điều ${artNo}`,
+    ].filter(Boolean).join(" ");
+
+    $("xrefPopDoc").textContent = docLabel + (docId === currentDocId ? " (văn bản đang xem)" : "");
+    $("xrefPopTitle").textContent = refLabel;
+    $("xrefPopBody").innerHTML = `<div style="color:var(--text-muted)">Đang tải nội dung ${escapeHtml(refLabel)}...</div>`;
+    $("btnXrefToggleFull").classList.add("hidden");
+
+    pop.classList.remove("hidden");
+    positionXrefPopover(anchorEl);
+
+    const cacheKey = `${docId}#${artNo}#${clauseNo}#${pointNo}`;
+    let snip = XREF_SNIPPET_CACHE.get(cacheKey);
+    if (!snip) {
+      try {
+        const payload = await loadDocModule(docId);
+        snip = extractArticleClauseSnippet(payload.html || "", artNo, clauseNo, pointNo);
+        if (snip) XREF_SNIPPET_CACHE.set(cacheKey, snip);
+      } catch {
+        snip = null;
+      }
+    }
+
+    if (activeXrefAnchor !== anchorEl) return;
+    if (!snip) {
+      $("xrefPopBody").innerHTML = `<div style="color:var(--text-muted)">Không trích xuất được nội dung chi tiết. Bấm "Đi tới Điều này" để xem trực tiếp trong văn bản.</div>`;
+      xrefCurrentState = { docId, artNo, showingFull: true, snip: null };
+      return;
+    }
+
+    $("xrefPopTitle").textContent = snip.artTitle.length > 120 ? snip.artTitle.slice(0, 117) + "..." : snip.artTitle;
+    $("xrefPopBody").innerHTML = snip.focusedHtml;
+    const toggleBtn = $("btnXrefToggleFull");
+    if (snip.hasFocused) {
+      toggleBtn.textContent = `Xem cả Điều ${artNo}`;
+      toggleBtn.classList.remove("hidden");
+    } else {
+      toggleBtn.classList.add("hidden");
+    }
+    xrefCurrentState = { docId, artNo, showingFull: !snip.hasFocused, snip };
+    positionXrefPopover(anchorEl);
+  }
+
+  function initXrefPopoverEvents() {
+    const pop = $("xrefPopover");
+    if (!pop) return;
+
+    elDocContent.addEventListener("mouseover", (e) => {
+      if (window.matchMedia("(hover: none)").matches) return;
+      const link = e.target.closest("a.xref-link");
+      if (!link) return;
+      clearTimeout(xrefCloseTimer);
+      clearTimeout(xrefHoverTimer);
+      xrefHoverTimer = setTimeout(() => showXrefPopover(link), 180);
+    });
+
+    elDocContent.addEventListener("mouseout", (e) => {
+      const link = e.target.closest("a.xref-link");
+      if (!link) return;
+      clearTimeout(xrefHoverTimer);
+      xrefCloseTimer = setTimeout(() => {
+        if (!pop.matches(":hover")) hideXrefPopover();
+      }, 240);
+    });
+
+    pop.addEventListener("mouseenter", () => clearTimeout(xrefCloseTimer));
+    pop.addEventListener("mouseleave", () => {
+      if (window.matchMedia("(hover: none)").matches) return;
+      xrefCloseTimer = setTimeout(hideXrefPopover, 220);
+    });
+
+    elDocContent.addEventListener("click", (e) => {
+      const link = e.target.closest("a.xref-link");
+      if (!link) return;
+      e.preventDefault();
+      // On touch devices or if popover isn't open for this link yet -> show popover first;
+      // On desktop if already open or normal click -> jump to target article
+      if (window.innerWidth <= 860 || window.matchMedia("(hover: none)").matches) {
+        showXrefPopover(link);
+      } else {
+        const docId = link.dataset.xrefDoc;
+        const artNo = link.dataset.xrefArt;
+        hideXrefPopover();
+        if (docId === currentDocId) {
+          jumpToArticleInDoc(`Điều ${artNo}`);
+        } else {
+          openDoc(docId, "", `Điều ${artNo}`);
+        }
+      }
+    });
+
+    $("btnCloseXrefPop").addEventListener("click", hideXrefPopover);
+
+    $("btnXrefToggleFull").addEventListener("click", () => {
+      if (!xrefCurrentState || !xrefCurrentState.snip) return;
+      const { artNo, showingFull, snip } = xrefCurrentState;
+      xrefCurrentState.showingFull = !showingFull;
+      $("xrefPopBody").innerHTML = xrefCurrentState.showingFull ? snip.fullHtml : snip.focusedHtml;
+      $("btnXrefToggleFull").textContent = xrefCurrentState.showingFull ? "Chỉ xem Khoản dẫn" : `Xem cả Điều ${artNo}`;
+    });
+
+    $("btnXrefGoDoc").addEventListener("click", () => {
+      if (!xrefCurrentState) return;
+      const { docId, artNo } = xrefCurrentState;
+      hideXrefPopover();
+      if (docId === currentDocId) {
+        jumpToArticleInDoc(`Điều ${artNo}`);
+      } else {
+        openDoc(docId, "", `Điều ${artNo}`);
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (pop.classList.contains("hidden")) return;
+      if (!e.target.closest("#xrefPopover") && !e.target.closest("a.xref-link")) {
+        hideXrefPopover();
+      }
+    });
+  }
+
   // ==================== HOME INTERACTIVITY & COUNT-UP ====================
   function wrapWideTables(root) {
     root.querySelectorAll("table").forEach((tbl) => {
@@ -716,7 +1127,10 @@
       const payload = await loadDocModule(docId);
       if (currentDocId !== docId) return;
       elDocContent.innerHTML = payload.html || "<p><em>Văn bản trống.</em></p>";
-      if (!isIntro) wrapWideTables(elDocContent);
+      if (!isIntro) {
+        linkifyCrossReferences(elDocContent, docId);
+        wrapWideTables(elDocContent);
+      }
       elMainArea.scrollTop = 0;
       buildInPageOutline();
 
@@ -1357,6 +1771,9 @@
       void flashEl.offsetWidth;
       flashEl.classList.add("article-flash");
     });
+
+    // Cross-reference Tooltip / Popover & Navigation
+    initXrefPopoverEvents();
 
     // Back to top + Outline Scroll-Spy
     elMainArea.addEventListener("scroll", () => {
