@@ -107,7 +107,7 @@ for did, head_txt in vbhn_preambles:
         if cn not in base_codes:
             amender_codes.add(cn)
 # Known amending documents whose VBHN preamble is not machine-detectable
-amender_codes |= {"08/2025/tt-nhnn", "28/2025/tt-nhnn", "10/2026/tt-nhnn", "63/2025/tt-nhnn", "15/2026/tt-nhnn"}
+amender_codes |= {"08/2025/tt-nhnn", "28/2025/tt-nhnn", "10/2026/tt-nhnn", "63/2025/tt-nhnn", "15/2026/tt-nhnn", "58/2026/tt-nhnn"}
 # A code that is the base of some VBHN is never treated as an amender
 amender_codes -= set(base_codes.keys())
 
@@ -160,8 +160,10 @@ CANONICAL_OVERRIDES = {
     "41/2024/qh15": "41-2024-qh15-luat-bao-hiem-xa-hoi",
     "luat bao hiem tien gui": "111-2025-qh15-luat-bao-hiem-tien-gui",
     "111/2025/qh15": "111-2025-qh15-luat-bao-hiem-tien-gui",
-    "luat phong, chong rua tien": "14-2022-qh15-luat-phong-chong-rua-tien",
-    "luat phong chong rua tien": "14-2022-qh15-luat-phong-chong-rua-tien",
+    "luat phong, chong rua tien": "159-2026-vbhn-lq-vpqh-luat-phong-chong-rua-tien",
+    "14/2022/qh15": "159-2026-vbhn-lq-vpqh-luat-phong-chong-rua-tien",
+    "luat phong chong rua tien": "159-2026-vbhn-lq-vpqh-luat-phong-chong-rua-tien",
+    "27/2025/tt-nhnn": "124-2026-vbhn-tt-nhnn-huong-dan-luat-pcrt",
     "luat dat dai": "31-2024-qh15-luat-dat-dai",
     "luat cong chung": "46-2024-qh15-luat-cong-chung",
     "luat thue gia tri gia tang": "48-2024-qh15-luat-thue-gtgt",

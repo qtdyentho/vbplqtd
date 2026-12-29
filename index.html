@@ -20,9 +20,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20261229" />
-  <link rel="shortcut icon" type="image/x-icon" href="assets/favicon.ico?v=20261229" />
-  <link rel="stylesheet" href="app.css?v=20261229" />
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20261229b" />
+  <link rel="shortcut icon" type="image/x-icon" href="assets/favicon.ico?v=20261229b" />
+  <link rel="stylesheet" href="app.css?v=20261229b" />
 </head>
 <body>
   <!-- Top App Bar (Co-opBank Deep Navy #022753) -->
@@ -86,6 +86,10 @@
             <button id="btnCollapseAll" class="link-btn">Thu gọn</button>
           </div>
         </div>
+        <button id="btnOpenUpdates" type="button" class="toc-updates-btn">
+          <span class="toc-updates-label">Nhật ký cập nhật</span>
+          <span id="tocUpdatesBadge" class="toc-updates-badge tabular-nums">29/12</span>
+        </button>
         <nav id="tocTree" class="toc-tree" aria-label="Danh mục văn bản pháp luật"></nav>
       </div>
 
@@ -128,6 +132,39 @@
         </div>
 
         <div id="searchResultsList" class="search-results"></div>
+      </section>
+
+      <!-- Updates / Changelog View (#updates) -->
+      <section id="updatesView" class="updates-view hidden">
+        <div class="updates-header">
+          <div>
+            <h2>Nhật ký cập nhật văn bản &amp; hệ thống</h2>
+            <p class="muted">Thống kê chi tiết các đợt cập nhật theo quy định pháp luật mới, văn bản hợp nhất và đóng góp của tổ chức, cá nhân đồng nghiệp.</p>
+          </div>
+          <div class="updates-header-actions">
+            <button id="btnUpdatesContribute" type="button" class="contrib-btn primary" data-open-msg-modal>+ Đóng góp tài liệu</button>
+            <button id="btnCloseUpdates" type="button" class="btn-secondary">Quay lại văn bản</button>
+          </div>
+        </div>
+
+        <div id="updatesKpiGrid" class="updates-kpi-grid"></div>
+
+        <div class="updates-filters">
+          <div class="filter-row" id="updatesTypePills"></div>
+          <input id="updatesFilterInput" type="search" class="updates-filter-input" placeholder="Lọc theo số hiệu, tên văn bản hoặc đơn vị đóng góp..." autocomplete="off" />
+        </div>
+
+        <div id="updatesTimeline" class="updates-timeline"></div>
+
+        <div id="updatesCommunityBox" class="community-feed hidden" style="margin-top:18px;">
+          <div class="cf-feed-head">
+            <h3 class="cf-feed-title">Đóng góp mới gửi gần đây (chờ biên tập tích hợp)</h3>
+            <span class="cf-feed-note">Tự động che tên &amp; ẩn SĐT/Email để bảo mật</span>
+          </div>
+          <div id="updatesCommunityList" class="cf-feed-list">
+            <div class="cf-empty">Đang tải danh sách đóng góp...</div>
+          </div>
+        </div>
       </section>
 
       <!-- Document Reading View -->
@@ -265,8 +302,9 @@
   </div>
 
   <!-- Data scripts (search-index.js is lazy-loaded on demand) -->
-  <script src="data/toc.js?v=20261229"></script>
-  <script src="data/xref-map.js?v=20261229"></script>
-  <script src="app.js?v=20261229" defer></script>
+  <script src="data/toc.js?v=20261229b"></script>
+  <script src="data/xref-map.js?v=20261229b"></script>
+  <script src="data/updates.js?v=20261229b"></script>
+  <script src="app.js?v=20261229b" defer></script>
 </body>
 </html>

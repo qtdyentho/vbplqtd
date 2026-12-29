@@ -2,7 +2,7 @@
   "use strict";
 
   const DATA = window.EBOOK_DATA || { title: "Cổng Tra cứu Văn bản Pháp luật – QTDND Yên Thọ", totalDocs: 0, toc: [], docs: [] };
-  const ASSET_VERSION = "20261229";
+  const ASSET_VERSION = "20261229b";
   const STORAGE_KEY_BM = "qtdyt_ebook_bookmarks_v2";
   const STORAGE_KEY_RECENT = "qtdyt_ebook_recent_v2";
   const STORAGE_KEY_PREFS = "qtdyt_ebook_prefs_v2";
@@ -35,6 +35,10 @@
   const elMainArea = $("mainArea");
   const elReaderView = $("readerView");
   const elSearchView = $("searchView");
+  const elUpdatesView = $("updatesView");
+  const elBtnOpenUpdates = $("btnOpenUpdates");
+  let activeUpdatesFilter = "all";
+  let updatesFilterQuery = "";
   const elGlobalSearch = $("globalSearchInput");
   const elClearSearch = $("btnClearSearch");
   const elQuickJump = $("quickJumpBox");
@@ -1256,6 +1260,10 @@
       });
     });
 
+    elDocContent.querySelectorAll("[data-open-updates]").forEach((btn) => {
+      btn.addEventListener("click", () => openUpdatesView("all"));
+    });
+
     if (window.loadCommunityFeed) window.loadCommunityFeed();
 
     // Subtle smooth count-up animation for KPI numbers
@@ -1284,6 +1292,8 @@
     pendingArticleLabel = articleLabel || "";
 
     elSearchView.classList.add("hidden");
+    if (elUpdatesView) elUpdatesView.classList.add("hidden");
+    if (elBtnOpenUpdates) elBtnOpenUpdates.classList.remove("active");
     elReaderView.classList.remove("hidden");
     closeMobileSidebar();
 
@@ -1626,6 +1636,8 @@
     }
 
     elReaderView.classList.add("hidden");
+    if (elUpdatesView) elUpdatesView.classList.add("hidden");
+    if (elBtnOpenUpdates) elBtnOpenUpdates.classList.remove("active");
     elSearchView.classList.remove("hidden");
     elMainArea.scrollTop = 0;
 
@@ -1656,6 +1668,8 @@
   async function openBrowseFilterView(typeFilter, headingText, groupFilter) {
     closeQuickJump();
     elReaderView.classList.add("hidden");
+    if (elUpdatesView) elUpdatesView.classList.add("hidden");
+    if (elBtnOpenUpdates) elBtnOpenUpdates.classList.remove("active");
     elSearchView.classList.remove("hidden");
     elMainArea.scrollTop = 0;
 
@@ -2236,19 +2250,230 @@
     });
 
     window.addEventListener("hashchange", () => {
+      if (location.hash === "#updates") {
+        openUpdatesView();
+        return;
+      }
       const m = location.hash.match(/^#doc=(.+)$/);
       if (m && m[1] !== currentDocId) openDoc(m[1]);
     });
+
+    if (elBtnOpenUpdates) {
+      elBtnOpenUpdates.addEventListener("click", () => openUpdatesView("all"));
+    }
+    const btnCloseUpd = $("btnCloseUpdates");
+    if (btnCloseUpd) {
+      btnCloseUpd.addEventListener("click", () => openDoc(currentDocId || (DATA.docs[0] && DATA.docs[0].id)));
+    }
+    const btnUpdContrib = $("btnUpdatesContribute");
+    if (btnUpdContrib) {
+      btnUpdContrib.addEventListener("click", () => {
+        if (window.openMsgModal) window.openMsgModal();
+      });
+    }
+    const updPills = $("updatesTypePills");
+    if (updPills) {
+      updPills.addEventListener("click", (e) => {
+        const b = e.target.closest(".filter-pill[data-upd-type]");
+        if (!b) return;
+        activeUpdatesFilter = b.dataset.updType;
+        renderUpdatesView();
+      });
+    }
+    const updFilterInp = $("updatesFilterInput");
+    if (updFilterInp) {
+      updFilterInp.addEventListener("input", () => {
+        updatesFilterQuery = updFilterInp.value || "";
+        renderUpdatesView();
+      });
+    }
+    const updTimeline = $("updatesTimeline");
+    if (updTimeline) {
+      updTimeline.addEventListener("click", (e) => {
+        const link = e.target.closest("[data-upd-doc-id]");
+        if (link && link.dataset.updDocId) {
+          openDoc(link.dataset.updDocId);
+        }
+      });
+    }
+  }
+
+  // ==================== UPDATES / CHANGELOG VIEW (#updates) ====================
+  function getUpdatesList() {
+    return Array.isArray(window.EBOOK_UPDATES) ? window.EBOOK_UPDATES : [];
+  }
+
+  function updateSidebarUpdatesBadge() {
+    const badge = $("tocUpdatesBadge");
+    const list = getUpdatesList();
+    if (!badge || !list.length) return;
+    const d = String(list[0].date || "");
+    badge.textContent = d.length >= 5 ? d.slice(0, 5) : d;
+  }
+
+  async function loadUpdatesCommunityFeed() {
+    const box = $("updatesCommunityBox");
+    const listEl = $("updatesCommunityList");
+    if (!box || !listEl) return;
+    const show = activeUpdatesFilter === "all" || activeUpdatesFilter === "community";
+    box.classList.toggle("hidden", !show);
+    if (!show) return;
+    if (!CONTRIB_SCRIPT_URL) {
+      listEl.innerHTML = `<div class="cf-empty">Chưa kết nối nguồn đóng góp trực tuyến.</div>`;
+      return;
+    }
+    try {
+      const res = await fetch(CONTRIB_SCRIPT_URL + "?t=" + Date.now());
+      const data = await res.json();
+      if (!data || !data.ok || !Array.isArray(data.items) || !data.items.length) {
+        listEl.innerHTML = `<div class="cf-empty">Hiện chưa có đóng góp mới nào đang chờ biên tập. Mời anh/chị chia sẻ tài liệu qua nút "+ Đóng góp tài liệu".</div>`;
+        return;
+      }
+      listEl.innerHTML = data.items.map((it) => `
+        <div class="cf-item">
+          <div class="cf-item-top">
+            <div class="cf-item-who">${escapeHtml(it.name)} &bull; <span class="cf-item-org">${escapeHtml(it.org)}</span></div>
+            <div class="cf-item-meta">
+              ${it.hasFile ? `<span class="cf-item-badge">Có đính kèm</span>` : ""}
+              <span class="cf-item-badge">${escapeHtml(it.type)}</span>
+              <span class="tabular-nums">${escapeHtml(it.time)}</span>
+            </div>
+          </div>
+          <p class="cf-item-msg">${escapeHtml(it.message)}</p>
+        </div>`).join("");
+    } catch {
+      listEl.innerHTML = `<div class="cf-empty">Không tải được danh sách đóng góp lúc này.</div>`;
+    }
+  }
+
+  function renderUpdatesView() {
+    const list = getUpdatesList();
+    const kpiEl = $("updatesKpiGrid");
+    const pillsEl = $("updatesTypePills");
+    const tlEl = $("updatesTimeline");
+    if (!tlEl) return;
+
+    const legalDocsCount = list
+      .filter((u) => u.sourceType === "legal")
+      .reduce((sum, u) => sum + (Array.isArray(u.items) ? u.items.filter((i) => i.action !== "remove").length : 0), 0);
+    const commDocsCount = list
+      .filter((u) => u.sourceType === "community")
+      .reduce((sum, u) => sum + (Array.isArray(u.items) ? u.items.filter((i) => i.action !== "remove").length : 0), 0);
+    const latestDate = list.length ? list[0].date : "—";
+
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="upd-kpi-card"><div class="upd-kpi-num tabular-nums">${list.length}</div><div class="upd-kpi-label">Đợt cập nhật</div></div>
+        <div class="upd-kpi-card emerald"><div class="upd-kpi-num tabular-nums">${legalDocsCount}</div><div class="upd-kpi-label">VB quy định pháp luật</div></div>
+        <div class="upd-kpi-card amber"><div class="upd-kpi-num tabular-nums">${commDocsCount}</div><div class="upd-kpi-label">Tổ chức / cá nhân đóng góp</div></div>
+        <div class="upd-kpi-card"><div class="upd-kpi-num tabular-nums" style="font-size:20px;">${escapeHtml(latestDate)}</div><div class="upd-kpi-label">Cập nhật gần nhất</div></div>`;
+    }
+
+    const cntAll = list.length;
+    const cntLegal = list.filter((u) => u.sourceType === "legal").length;
+    const cntComm = list.filter((u) => u.sourceType === "community").length;
+    const cntSys = list.filter((u) => u.sourceType === "system").length;
+
+    if (pillsEl) {
+      pillsEl.innerHTML = [
+        ["all", "Tất cả", cntAll],
+        ["legal", "Quy định pháp luật", cntLegal],
+        ["community", "Tổ chức / Cá nhân đóng góp", cntComm],
+        ["system", "Nâng cấp hệ thống", cntSys],
+      ].map(([k, lbl, c]) =>
+        `<button type="button" class="filter-pill ${activeUpdatesFilter === k ? "active" : ""}" data-upd-type="${k}">${lbl}<span class="fp-cnt">(${c})</span></button>`
+      ).join("");
+    }
+
+    const qNorm = stripAccents(updatesFilterQuery).trim();
+    const filtered = list.filter((u) => {
+      if (activeUpdatesFilter !== "all" && u.sourceType !== activeUpdatesFilter) return false;
+      if (!qNorm) return true;
+      const contribStr = u.contributor ? `${u.contributor.name || ""} ${u.contributor.org || ""}` : "";
+      const itemsStr = (u.items || []).map((i) => `${i.code || ""} ${i.label || ""} ${i.note || ""}`).join(" ");
+      return stripAccents(`${u.date} ${u.title} ${u.summary} ${contribStr} ${itemsStr}`).includes(qNorm);
+    });
+
+    if (!filtered.length) {
+      tlEl.innerHTML = activeUpdatesFilter === "community"
+        ? `<div class="notice-box">Chưa có văn bản đóng góp nào được biên tập vào kho trong bộ lọc này. Hãy xem mục <strong>Đóng góp mới gửi gần đây</strong> ngay bên dưới hoặc nhấn <strong>+ Đóng góp tài liệu</strong> để chia sẻ.</div>`
+        : `<div class="notice-box">Không tìm thấy đợt cập nhật nào phù hợp với từ khóa hiện tại.</div>`;
+    } else {
+      const TYPE_LABEL = {
+        legal: "Quy định pháp luật",
+        community: "Tổ chức / Cá nhân đóng góp",
+        system: "Nâng cấp hệ thống",
+      };
+      const ACTION_LABEL = {
+        add: "Mới",
+        replace: "Thay thế VBHN",
+        update: "Cập nhật",
+        remove: "Gỡ bản cũ",
+      };
+
+      tlEl.innerHTML = filtered.map((u) => {
+        const contribHtml = u.contributor
+          ? `<div class="upd-contrib">Nguồn đóng góp: <strong>${escapeHtml(u.contributor.name || "Ẩn danh")}</strong>${u.contributor.org ? ` &bull; ${escapeHtml(u.contributor.org)}` : ""}</div>`
+          : "";
+        const itemsHtml = (u.items || []).map((it) => {
+          const exists = it.docId && Boolean(getDocMeta(it.docId));
+          const act = ACTION_LABEL[it.action] || "Cập nhật";
+          const codeHtml = it.code ? `<span class="upd-item-code">${escapeHtml(it.code)}</span>` : "";
+          const labelHtml = exists
+            ? `<button type="button" class="upd-doc-link" data-upd-doc-id="${escapeHtml(it.docId)}">${escapeHtml(it.label)}</button>`
+            : `<span class="upd-doc-text">${escapeHtml(it.label)}</span>`;
+          const noteHtml = it.note ? `<span class="upd-item-note">— ${escapeHtml(it.note)}</span>` : "";
+          return `
+            <li class="upd-doc-row">
+              <span class="upd-action-tag ${escapeHtml(it.action || "update")}">${act}</span>
+              <div class="upd-doc-info">${codeHtml}${labelHtml}${noteHtml}</div>
+            </li>`;
+        }).join("");
+
+        return `
+          <article class="upd-card ${escapeHtml(u.sourceType || "legal")}">
+            <div class="upd-card-top">
+              <span class="upd-date tabular-nums">${escapeHtml(u.date)}</span>
+              <span class="upd-badge ${escapeHtml(u.sourceType || "legal")}">${TYPE_LABEL[u.sourceType] || "Cập nhật"}</span>
+            </div>
+            <h3 class="upd-card-title">${escapeHtml(u.title)}</h3>
+            ${contribHtml}
+            ${u.summary ? `<p class="upd-card-summary">${escapeHtml(u.summary)}</p>` : ""}
+            ${itemsHtml ? `<ul class="upd-doc-list">${itemsHtml}</ul>` : ""}
+          </article>`;
+      }).join("");
+    }
+
+    loadUpdatesCommunityFeed();
+  }
+
+  function openUpdatesView(initialFilter) {
+    closeQuickJump();
+    closeMobileSidebar();
+    if (initialFilter) activeUpdatesFilter = initialFilter;
+    elReaderView.classList.add("hidden");
+    elSearchView.classList.add("hidden");
+    if (elUpdatesView) elUpdatesView.classList.remove("hidden");
+    document.querySelectorAll(".toc-item").forEach((el) => el.classList.remove("active"));
+    if (elBtnOpenUpdates) elBtnOpenUpdates.classList.add("active");
+    elMainArea.scrollTop = 0;
+    if (location.hash !== "#updates") {
+      history.replaceState(null, "", "#updates");
+    }
+    renderUpdatesView();
   }
 
   // Bootstrap
   applyPrefs();
   renderToc("");
+  updateSidebarUpdatesBadge();
   renderSavedLists();
   initEvents();
 
   const hashMatch = location.hash.match(/^#doc=(.+)$/);
-  if (hashMatch && getDocMeta(hashMatch[1])) {
+  if (location.hash === "#updates") {
+    openUpdatesView("all");
+  } else if (hashMatch && getDocMeta(hashMatch[1])) {
     openDoc(hashMatch[1]);
   } else if (DATA.docs.length) {
     openDoc(DATA.docs[0].id);
