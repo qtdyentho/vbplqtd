@@ -2,7 +2,7 @@
   "use strict";
 
   const DATA = window.EBOOK_DATA || { title: "Cổng Tra cứu Văn bản Pháp luật – QTDND Yên Thọ", totalDocs: 0, toc: [], docs: [] };
-  const ASSET_VERSION = "20261221";
+  const ASSET_VERSION = "20261229";
   const STORAGE_KEY_BM = "qtdyt_ebook_bookmarks_v2";
   const STORAGE_KEY_RECENT = "qtdyt_ebook_recent_v2";
   const STORAGE_KEY_PREFS = "qtdyt_ebook_prefs_v2";
@@ -559,14 +559,20 @@
       .replace(/-\s+/g, "-")
       .replace(/\s+/g, " ")
       .trim();
-    if (!norm || /\b(?:luat|bo luat|nghi dinh|thong tu|quyet dinh)\s+nay$/.test(norm)) {
+    if (!norm || /^(?:cua\s+)?(?:luat|bo luat|nghi dinh|thong tu|quyet dinh)\s+nay(?:\b|$)/.test(norm)) {
       return currentDocId;
     }
     const clean = norm.replace(/^cua\s+/, "").trim();
     // 1. Direct code match (e.g. "nghi dinh so 181/2025/nd-cp" or "181/2025")
     const codeMatch = clean.match(/\b(\d+\/\d{4}(?:\/[a-z0-9\-]+)?)\b/);
-    if (codeMatch && map.aliases[codeMatch[1]]) {
-      return map.aliases[codeMatch[1]];
+    if (codeMatch) {
+      const code = codeMatch[1];
+      const blocked = map.blocked || [];
+      if (blocked.includes(code) || (!code.includes("/", code.indexOf("/") + 1) && blocked.some((b) => b.startsWith(code + "/")))) {
+        return null;
+      }
+      if (map.aliases[code]) return map.aliases[code];
+      if (/\/\d{4}\//.test(code)) return null;
     }
     // 2. Prefix match against known document/law aliases (longest first)
     const keys = getSortedAliases();
@@ -606,6 +612,144 @@
     root.normalize();
   }
 
+  function normBlockText(el) {
+    return ((el && el.textContent) || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function collectDocBlocks(root) {
+    const out = [];
+    const blockTags = new Set(["P", "H1", "H2", "H3", "H4", "LI", "TABLE"]);
+    const wrapperTags = new Set(["DIV", "SECTION", "ARTICLE", "BODY", "MAIN"]);
+    function walk(el) {
+      for (const child of el.children) {
+        if (child.classList && child.classList.contains("table-scroll")) {
+          out.push(child);
+          continue;
+        }
+        const tag = child.tagName;
+        if (blockTags.has(tag)) {
+          out.push(child);
+        } else if (wrapperTags.has(tag)) {
+          if (child.querySelector("p, h1, h2, h3, h4, div, table")) {
+            walk(child);
+          } else {
+            out.push(child);
+          }
+        }
+      }
+    }
+    walk(root);
+    return out;
+  }
+
+  function linkifySameArticleRefs(root, currentDocId) {
+    const map = getXrefMap();
+    if (!map || !map.docs || !map.docs[currentDocId]) return;
+
+    const blocks = collectDocBlocks(root);
+    const artDefRe = /^Điều\s+(\d+[a-zA-Z]?)(?:\.|\s|:|$)/i;
+    const SAME_ART_RE = /(?:điểm\s+([a-zđ])(?:\s*(?:,|và|hoặc)\s*(?:điểm\s+)?[a-zđ])*\s+)?khoản\s+(\d+(?:\s*(?:,|và|hoặc)\s*(?:khoản\s+)?\d+)*)\s+(?:của\s+)?Điều\s+này/gi;
+    const CLAUSE_NUM_RE = /(?:khoản\s+)?(\d+)/gi;
+
+    let currentArtNo = "";
+    for (const blk of blocks) {
+      if (blk.classList && (blk.classList.contains("fn-note") || blk.classList.contains("eff-guide-box"))) continue;
+      if (blk.closest && blk.closest(".fn-note, .eff-guide-box")) continue;
+      const bTxt = normBlockText(blk);
+      const mArt = bTxt.match(artDefRe);
+      if (mArt) {
+        currentArtNo = mArt[1].toLowerCase();
+      }
+      if (!currentArtNo || !docHasArticle(currentDocId, currentArtNo)) continue;
+      if (!/Điều\s+này/i.test(bTxt)) continue;
+
+      const walker = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue || !/Điều\s+này/i.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+          const p = node.parentElement;
+          if (!p || p.closest("a, button, script, style, h1, h2, h3, h4, .fn-note, .eff-guide-box")) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+
+      const textNodes = [];
+      let tn;
+      while ((tn = walker.nextNode())) textNodes.push(tn);
+
+      for (const node of textNodes) {
+        const text = node.nodeValue;
+        SAME_ART_RE.lastIndex = 0;
+        let m;
+        let lastIdx = 0;
+        let frag = null;
+
+        while ((m = SAME_ART_RE.exec(text)) !== null) {
+          const matchStart = m.index;
+          const matchEnd = SAME_ART_RE.lastIndex;
+          const whole = m[0];
+          const point = (m[1] || "").toLowerCase();
+          const clauseListStr = m[2] || "";
+
+          if (!frag) frag = document.createDocumentFragment();
+          if (matchStart > lastIdx) {
+            frag.appendChild(document.createTextNode(text.slice(lastIdx, matchStart)));
+          }
+
+          const clauseMatches = [];
+          CLAUSE_NUM_RE.lastIndex = 0;
+          let cm;
+          while ((cm = CLAUSE_NUM_RE.exec(clauseListStr)) !== null) {
+            clauseMatches.push({ num: cm[1], index: cm.index, end: CLAUSE_NUM_RE.lastIndex, text: cm[0] });
+          }
+
+          if (clauseMatches.length <= 1) {
+            const firstClause = clauseMatches.length ? clauseMatches[0].num : clauseListStr.trim();
+            const a = document.createElement("a");
+            a.className = "xref-link";
+            a.href = `#xref-${currentDocId}-dieu-${currentArtNo}`;
+            a.textContent = whole;
+            a.dataset.xrefDoc = currentDocId;
+            a.dataset.xrefArt = currentArtNo;
+            if (firstClause) a.dataset.xrefClause = firstClause;
+            if (point) a.dataset.xrefPoint = point;
+            frag.appendChild(a);
+          } else {
+            const listOffset = whole.indexOf(clauseListStr);
+            let subCur = 0;
+            for (let i = 0; i < clauseMatches.length; i++) {
+              const cObj = clauseMatches[i];
+              const sPos = i === 0 ? 0 : listOffset + cObj.index;
+              const ePos = i === clauseMatches.length - 1 ? whole.length : listOffset + cObj.end;
+              if (sPos > subCur) {
+                frag.appendChild(document.createTextNode(whole.slice(subCur, sPos)));
+              }
+              const a = document.createElement("a");
+              a.className = "xref-link";
+              a.href = `#xref-${currentDocId}-dieu-${currentArtNo}`;
+              a.textContent = whole.slice(sPos, ePos);
+              a.dataset.xrefDoc = currentDocId;
+              a.dataset.xrefArt = currentArtNo;
+              a.dataset.xrefClause = cObj.num;
+              if (i === 0 && point) a.dataset.xrefPoint = point;
+              frag.appendChild(a);
+              subCur = ePos;
+            }
+          }
+          lastIdx = matchEnd;
+        }
+
+        if (frag) {
+          if (lastIdx < text.length) {
+            frag.appendChild(document.createTextNode(text.slice(lastIdx)));
+          }
+          node.parentNode.replaceChild(frag, node);
+        }
+      }
+    }
+  }
+
   function linkifyCrossReferences(root, currentDocId) {
     const map = getXrefMap();
     if (!map || !map.docs || !Object.keys(map.docs).length) return;
@@ -613,13 +757,13 @@
     unwrapRedundantInlineTags(root);
 
     const ART_NUM_LIST = "\\d+[a-zA-Z]?(?:\\s*(?:,|và|hoặc)\\s*\\d+[a-zA-Z]?)*";
-    const ITEM_RE_SRC = `(?:điểm\\s+[a-zđ](?:\\s*(?:,|và|hoặc)\\s*[a-zđ])*\\s+)?(?:khoản\\s+\\d+(?:\\s*(?:,|và|hoặc)\\s*(?:khoản\\s+)?\\d+)*\\s+)?(?:các\\s+)?[Đđ]iều\\s+${ART_NUM_LIST}`;
+    const ITEM_RE_SRC = `(?:điểm\\s+[a-zđ](?:\\s*(?:,|và|hoặc)\\s*(?:điểm\\s+)?[a-zđ])*\\s+)?(?:khoản\\s+\\d+(?:\\s*(?:,|và|hoặc)\\s*(?:khoản\\s+)?\\d+)*\\s+)?(?:các\\s+)?[Đđ]iều\\s+${ART_NUM_LIST}`;
     const GROUP_RE = new RegExp(
-      `(${ITEM_RE_SRC}(?:\\s*(?:,|và|hoặc)\\s*${ITEM_RE_SRC})*)(?:\\s+(?:của\\s+)?((?:Bộ\\s+)?[Ll]uật|Nghị\\s+định|Thông\\s+tư|Quyết\\s+định)(?:\\s+này|\\s+số\\s+[0-9A-Za-zÀ-ỹĐđ/\\-\\s]{3,28}|\\s+[^.;:\\n()]{2,65})?)?`,
+      `(${ITEM_RE_SRC}(?:\\s*(?:,|và|hoặc)\\s*${ITEM_RE_SRC})*)(?:\\s+(?:của\\s+)?((?:Bộ\\s+)?[Ll]uật|Nghị\\s+định|Thông\\s+tư|Quyết\\s+định)(?:\\s+này\\b|\\s+số\\s+[0-9A-Za-zÀ-ỹĐđ/\\-\\s]{3,28}|\\s+[^.;:()]{2,70})?)?`,
       "gi"
     );
     const SINGLE_ITEM_RE = new RegExp(
-      `(?:điểm\\s+([a-zđ])(?:\\s*(?:,|và|hoặc)\\s*[a-zđ])*\\s+)?(?:khoản\\s+(\\d+)(?:\\s*(?:,|và|hoặc)\\s*(?:khoản\\s+)?\\d+)*\\s+)?(?:các\\s+)?[Đđ]iều\\s+(${ART_NUM_LIST})`,
+      `(?:điểm\\s+([a-zđ])(?:\\s*(?:,|và|hoặc)\\s*(?:điểm\\s+)?[a-zđ])*\\s+)?(?:khoản\\s+(\\d+)(?:\\s*(?:,|và|hoặc)\\s*(?:khoản\\s+)?\\d+)*\\s+)?(?:các\\s+)?[Đđ]iều\\s+(${ART_NUM_LIST})`,
       "gi"
     );
 
@@ -661,7 +805,8 @@
         const targetTail = m[2] ? m[0].slice(refsPart.length).trim() : "";
         const cleanTail = targetTail.replace(/\s+(?:quy định|ban hành|được|như sau|có hiệu lực|và|hoặc|bao gồm|gồm|là|ngày|tháng|năm|đã|thực hiện|tại|theo|để|nếu|khi|thì)\b.*$/i, "").trim();
 
-        let targetDocId = currentDocId;
+        const curMeta = map.docs[currentDocId];
+        let targetDocId = curMeta && curMeta.amends && map.docs[curMeta.amends] ? curMeta.amends : currentDocId;
         if (cleanTail) {
           // If tail is just bare "luật" / "của luật" / "thông tư" without name/number (meaning "of the Law" in generic prose, skip unless "này")
           const bareNorm = stripAccents(cleanTail).replace(/^cua\s+/, "").trim();
@@ -745,6 +890,9 @@
         node.parentNode.replaceChild(frag, node);
       }
     }
+
+    // Second pass: link same-article references ("khoản X Điều này", "điểm a khoản Y Điều này")
+    linkifySameArticleRefs(root, currentDocId);
   }
 
   function extractArticleClauseSnippet(html, artNo, clauseNo, pointNo) {
@@ -752,14 +900,14 @@
     const box = document.createElement("div");
     box.innerHTML = html || "";
 
-    const blocks = Array.from(box.children);
+    const blocks = collectDocBlocks(box);
     const artRe = new RegExp(`^Điều\\s+${artNo}(?:\\.|\\s|:|$)`, "i");
     const nextArtRe = /^(?:Điều\s+\d+[a-zA-Z]?(?:\.|\s|:|$)|Chương\s+[IVXLCDM0-9]+|Mục\s+\d+|PHỤ\s+LỤC|Phần\s+[IVXLCDM0-9]+)/i;
 
     let startIdx = -1;
     for (let i = 0; i < blocks.length; i++) {
-      if (blocks[i].classList.contains("fn-note")) continue;
-      const t = (blocks[i].textContent || "").trim();
+      if (blocks[i].classList.contains("fn-note") || (blocks[i].closest && blocks[i].closest(".fn-note"))) continue;
+      const t = normBlockText(blocks[i]);
       if (artRe.test(t)) {
         startIdx = i;
         break;
@@ -769,15 +917,22 @@
 
     const artBlocks = [blocks[startIdx]];
     for (let i = startIdx + 1; i < blocks.length; i++) {
-      if (blocks[i].classList.contains("fn-note")) break;
-      const t = (blocks[i].textContent || "").trim();
+      if (blocks[i].classList.contains("fn-note") || (blocks[i].closest && blocks[i].closest(".fn-note"))) break;
+      const t = normBlockText(blocks[i]);
       if (nextArtRe.test(t)) break;
       artBlocks.push(blocks[i]);
       if (artBlocks.length >= 60) break;
     }
 
-    const artTitle = (artBlocks[0].textContent || "").trim();
-    const fullHtml = artBlocks.map((b) => `<p>${b.innerHTML}</p>`).join("");
+    const artTitle = normBlockText(artBlocks[0]);
+    const wrapBlockHtml = (b, extraClass) => {
+      const isTbl = b.tagName === "TABLE" || (b.classList && b.classList.contains("table-scroll"));
+      if (isTbl) {
+        return b.outerHTML;
+      }
+      return `<p${extraClass ? ` class="${extraClass}"` : ""}>${b.innerHTML}</p>`;
+    };
+    const fullHtml = artBlocks.map((b) => wrapBlockHtml(b, "")).join("");
 
     let focusedHtml = "";
     if (clauseNo) {
@@ -785,7 +940,7 @@
       const nextClRe = /^\d+\.\s/;
       let clStart = -1;
       for (let i = 0; i < artBlocks.length; i++) {
-        const t = (artBlocks[i].textContent || "").trim();
+        const t = normBlockText(artBlocks[i]);
         if (clRe.test(t)) {
           clStart = i;
           break;
@@ -794,17 +949,20 @@
       if (clStart >= 0) {
         const clBlocks = [artBlocks[clStart]];
         for (let i = clStart + 1; i < artBlocks.length; i++) {
-          const t = (artBlocks[i].textContent || "").trim();
+          const t = normBlockText(artBlocks[i]);
           if (nextClRe.test(t)) break;
           clBlocks.push(artBlocks[i]);
         }
         focusedHtml = clBlocks.map((b, idx) => {
+          const isTbl = b.tagName === "TABLE" || (b.classList && b.classList.contains("table-scroll"));
+          if (isTbl) return b.outerHTML;
           let inner = b.innerHTML;
           if (pointNo) {
             const ptRe = new RegExp(`(^|\\s)(${pointNo}\\)\\s[^<]+)`, "i");
             inner = inner.replace(ptRe, `$1<span class="xref-point-hl">$2</span>`);
           }
-          return `<p class="${idx === 0 || !pointNo ? "xref-clause-hl" : ""}">${inner}</p>`;
+          const cls = idx === 0 || !pointNo ? "xref-clause-hl" : "";
+          return `<p${cls ? ` class="${cls}"` : ""}>${inner}</p>`;
         }).join("");
       }
     }
